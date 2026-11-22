@@ -217,48 +217,72 @@ def draw_camera(ax, frame, trajs, title=None, cam_name="cam_f0"):
                 clip_on=True)
     h, w = img.shape[:2]
     ax.set_xlim(0, w)
-    ax.set_ylim(h * 0.99, h * 0.30)  # crop the sky
+    ax.set_ylim(h * CAM_CROP[1], h * CAM_CROP[0])  # sky and the bottom edge cropped
     ax.axis("off")
     if title:
         ax.set_title(title, fontsize=9)
 
 
-def bev_extent(trajs, extra=None, min_span=32.0, margin=8.0):
-    """Square view (forward up) around the ego and every drawn trajectory."""
+# maps: forward to the right, left up (NAVSIM's own view, forward up with +y on the left, turned 90 degrees clockwise:
+# a rotation, nothing mirrored), so that the usual forward-driving scene fills a landscape panel at full scale
+SWAP = matplotlib.transforms.Affine2D(np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]))
+
+
+def forward_right(ax):
+    """NAVSIM's BEV helpers draw at (y, x); show every artist drawn so far at (x, y)"""
+    t = SWAP + ax.transData
+    for a in [*ax.lines, *ax.patches, *ax.collections, *ax.texts, *ax.images]:
+        a.set_transform(t)
+
+
+def bev_extent(trajs, extra=None, min_fwd=32.0, min_lat=32.0 * 2 / 3, margin=8.0, ratio=(2 / 3, 1.0)):
+    """View around the ego and every drawn trajectory, forward to the right: at least min_fwd x min_lat m, with the
+    height / width between ratio[0] (3:2 landscape) and ratio[1] (square); the shorter side is widened, so the scale
+    is set by the content. Returns (x_min, x_max, y_min, y_max)."""
     pts = np.concatenate([np.zeros((1, 2))] + [t[:, :2] for t in trajs.values()] +
                          [t[:, :2] for t, _, _ in (extra or {}).values()])
     lo, hi = pts.min(0) - margin, pts.max(0) + margin
-    span = max(min_span, *(hi - lo))
+    lx, ly = max(min_fwd, hi[0] - lo[0]), max(min_lat, hi[1] - lo[1])
+    if ly < ratio[0] * lx:
+        ly = ratio[0] * lx
+    elif ly > ratio[1] * lx:
+        lx = ly / ratio[1]
     c = (lo + hi) / 2
-    return (c[1] - span / 2, c[1] + span / 2, c[0] - span / 2, c[0] + span / 2)  # y_min, y_max, x_min, x_max
+    return (c[0] - lx / 2, c[0] + lx / 2, c[1] - ly / 2, c[1] + ly / 2)
+
+
+def map_ratio(lim):
+    """height / width of a map panel with these limits"""
+    return (lim[3] - lim[2]) / (lim[1] - lim[0])
 
 
 def draw_bev(ax, scene, trajs, cand=None, extra=None, lim=None):
     lim = lim or bev_extent(trajs, extra)
     frame = scene.frames[scene.scene_metadata.num_history_frames - 1]
     add_configured_bev_on_ax(ax, scene.map_api, frame)
+    forward_right(ax)
     if cand is not None and len(cand["short_xy"]):
-        ax.scatter(cand["short_xy"][:, 1], cand["short_xy"][:, 0], s=4, c="0.45", marker="x", linewidths=0.5,
+        ax.scatter(cand["short_xy"][:, 0], cand["short_xy"][:, 1], s=4, c="0.45", marker="x", linewidths=0.5,
                    alpha=0.45, zorder=20, label="heads top-256 (end points)")
     if cand is not None and len(cand["policy_xy"]):
         o = np.argsort(cand["policy_p"])
-        ax.scatter(cand["policy_xy"][o, 1], cand["policy_xy"][o, 0], s=4, c=np.log10(cand["policy_p"][o]),
+        ax.scatter(cand["policy_xy"][o, 0], cand["policy_xy"][o, 1], s=4, c=np.log10(cand["policy_p"][o]),
                    cmap="viridis", vmin=np.log10(cand["policy_p"]).max() - 3, zorder=21, alpha=0.55, linewidths=0,
                    label="policy top-200 (colour: log p)")
     for label, traj in trajs.items():
         c, ls, lw, zo = STYLE[label]
         pts = densify(traj, 10)
-        ax.plot(pts[:, 1], pts[:, 0], color=c, linestyle=ls, linewidth=lw * 0.75, zorder=zo, label=label,
+        ax.plot(pts[:, 0], pts[:, 1], color=c, linestyle=ls, linewidth=lw * 0.75, zorder=zo, label=label,
                 solid_capstyle="round")
-        ax.plot(pts[-1, 1], pts[-1, 0], marker="*", markersize=7.5, color=c, markeredgecolor="white",
+        ax.plot(pts[-1, 0], pts[-1, 1], marker="*", markersize=7.5, color=c, markeredgecolor="white",
                 markeredgewidth=0.5, zorder=zo + 10)  # end point: a stop shows as a star at the ego
     for label, (traj, c, ls) in (extra or {}).items():
         pts = densify(traj, 10)
-        ax.plot(pts[:, 1], pts[:, 0], color=c, linestyle=ls, linewidth=1.3, zorder=27, label=label)
-        ax.plot(pts[-1, 1], pts[-1, 0], marker="*", markersize=7, color="white", markeredgecolor=c, zorder=37)
+        ax.plot(pts[:, 0], pts[:, 1], color=c, linestyle=ls, linewidth=1.3, zorder=27, label=label)
+        ax.plot(pts[-1, 0], pts[-1, 1], marker="*", markersize=7, color="white", markeredgecolor=c, zorder=37)
     ax.set_aspect("equal")
-    ax.set_xlim(lim[1], lim[0])  # left = +y
-    ax.set_ylim(lim[2], lim[3])
+    ax.set_xlim(lim[0], lim[1])  # forward to the right
+    ax.set_ylim(lim[2], lim[3])  # left up
     ax.set_xticks([])
     ax.set_yticks([])
 
@@ -327,20 +351,48 @@ class CollisionSnapshot:
                 "agents": [local(sc._observation[ti][t]) for t in toks]}
 
 
-def draw_collision(ax, snap, colour):
-    """the ego (plan's colour) and the agent(s) it hits (dark), at NAVSIM's first at-fault collision, with its time"""
+def box_polygons(boxes):
+    """shapely polygons of NAVSIM annotation boxes (x, y, z, length, width, height, heading) in the ego frame"""
+    from shapely.geometry import Polygon
+    out = []
+    for x, y, _, ln, wd, _, yaw in np.asarray(boxes, dtype=float).reshape(-1, 7):
+        c, s_ = np.cos(yaw), np.sin(yaw)
+        d = np.array([[ln, wd], [ln, -wd], [-ln, -wd], [-ln, wd]]) / 2
+        out.append(Polygon(np.stack([x + c * d[:, 0] - s_ * d[:, 1], y + s_ * d[:, 0] + c * d[:, 1]], 1)))
+    return out
+
+
+def draw_collision(ax, snap, colour, avoid=None):
+    """the ego (plan's colour) and the agent(s) it hits (dark), at NAVSIM's first at-fault collision, with its time
+    (avoid: the annotation boxes drawn on the map; the label goes above or below the ego box, centred or shifted
+    back or forward, wherever it overlaps least of them and of the agent hit; on a tie, centred and away from the
+    agent hit)"""
+    from shapely.geometry import Polygon, box as rect
     for a in snap["agents"]:
-        ax.fill(a[:, 1], a[:, 0], facecolor="none", edgecolor="#1a1a1a", linewidth=1.0, zorder=44)
+        ax.fill(a[:, 0], a[:, 1], facecolor="none", edgecolor="#1a1a1a", linewidth=1.3, zorder=44)
     e = snap["ego"]
-    ax.plot(e[:, 1], e[:, 0], color=colour, linewidth=1.1, zorder=45)
-    # time label beside the ego outline, on the side away from the agent hit (lateral = data y, the plot's x axis)
+    ax.plot(e[:, 0], e[:, 1], color=colour, linewidth=1.4, zorder=45)
+    # time label above or below the ego outline (lateral = data y, up in the map)
     ey = e[:-1, 1].mean()
     side = np.sign(ey - np.mean([a[:-1, 1].mean() for a in snap["agents"]])) if snap["agents"] else 1.0
-    side = side or 1.0
-    y_lab = (e[:, 1].max() if side > 0 else e[:, 1].min()) + 0.4 * side
-    right = ax.transData.transform((y_lab, 0))[0] > ax.transData.transform((ey, 0))[0]  # axis may be inverted
-    txt = ax.text(y_lab, e[:-1, 0].mean(), f"{snap['t']:.1f} s", fontsize=6, color=colour, va="center",
-                  ha="left" if right else "right", zorder=46)
+    side = side or 1.0  # default: away from the agent hit
+    obstacles = [Polygon(a[:, :2]) for a in snap["agents"]] + (box_polygons(avoid) if avoid is not None else [])
+    inv = ax.transData.inverted()  # label size (about 0.25 x 0.1 in at 6 pt) in metres
+    lw_, lh_ = np.abs(inv.transform((0.25 * ax.figure.dpi, 0.1 * ax.figure.dpi)) - inv.transform((0, 0)))
+    x0 = e[:-1, 0].mean()
+
+    def spot(sd, ha):  # label rectangle (metres) above (sd 1) or below (-1), centred or ending at the box centre
+        y_edge = (e[:, 1].max() if sd > 0 else e[:, 1].min()) + 0.5 * sd
+        xl = {"center": x0 - lw_ / 2, "right": x0 - lw_, "left": x0}[ha]
+        return rect(xl, min(y_edge, y_edge + sd * lh_), xl + lw_, max(y_edge, y_edge + sd * lh_))
+
+    # preference order: centred, away from the agent hit first; then shifted back (behind the box), then forward
+    cands = [(sd, ha) for ha in ("center", "right", "left") for sd in (side, -side)]
+    over = [sum(spot(sd, ha).intersection(o).area for o in obstacles if o.is_valid) for sd, ha in cands]
+    side, ha = cands[int(np.argmin(np.asarray(over) + 1e-3 * np.arange(len(cands))))]
+    y_lab = (e[:, 1].max() if side > 0 else e[:, 1].min()) + 0.5 * side
+    txt = ax.text(x0, y_lab, f"{snap['t']:.1f} s", fontsize=6, color=colour, ha=ha,
+                  va="bottom" if side > 0 else "top", zorder=46)
     txt.set_path_effects([matplotlib.patheffects.withStroke(linewidth=1.5, foreground="white")])
 
 
@@ -446,20 +498,46 @@ def select_rules(scores, human, rules, rng, n_top, n_rand, log_of):
     return out
 
 
-# print layout, 6 in wide, margins 0.01: three map columns (wspace 0.04) are 1.91 in wide; three camera images
-# (wspace 0.02, sky cropped: 1920 x 745 px) are 1.93 x 0.75 in, with a 0.14 in label row above them
-MAP_W, CAM_H, CAM_LABEL_H = 1.91, 0.75, 0.18
+# print layout, 6 in wide, margins 0.01: three map columns (wspace 0.04) are 1.91 in wide and 1.27 (3:2) to 1.91 in
+# (square) high (map_ratio); three camera images (wspace 0.02; rows 30-97 % of the 1080 px kept: 1920 x 724 px) are
+# 1.93 x 0.73 in, with a label row above them; the legend below takes as few rows as fit (legend_nrows)
+MAP_W, CAM_H, CAM_LABEL_H, LEGEND_ROW_H = 1.91, 0.73, 0.18, 0.135
+CAM_CROP = (0.30, 0.97)  # kept image rows (fraction of the height, top and bottom): sky above traffic lights and the
+# bonnet edge cropped
 CAM_LABELS = {"cam_l0": "front left", "cam_f0": "front", "cam_r0": "front right"}
 
 
-def camera_row(fig, spec, prefix=""):
-    """front-left, front, front-right camera axes side by side in one gridspec cell, each with a small label
-    (prefix goes before the first label, e.g. the scene name)"""
+def camera_row(fig, spec, prefix="", fontsize=None):
+    """front-left, front, front-right camera axes side by side in one gridspec cell, each labelled in the size of the
+    panel titles (prefix goes before the first label, e.g. the scene name)"""
     sub = spec.subgridspec(1, 3, wspace=0.02)
     axes = [fig.add_subplot(sub[0, j]) for j in range(3)]
     for j, (ax, lab) in enumerate(zip(axes, CAM_LABELS.values())):
-        ax.set_title(prefix + lab if j == 0 else lab, fontsize=6.5, pad=2.5, color="#333333")
+        ax.set_title(prefix + lab if j == 0 else lab, fontsize=fontsize or plt.rcParams["axes.titlesize"], pad=2.5)
     return axes
+
+
+LEGEND_KW = dict(loc="upper center", frameon=False, handlelength=1.5, columnspacing=0.9, handletextpad=0.5,
+                 borderaxespad=0.0, borderpad=0.0)
+
+
+def legend_nrows(handles, labels, width=0.98 * PRINT_W, start=2):
+    """the fewest legend rows (from start) whose columns fit in width inches (measured on a scratch figure)"""
+    for nrows in range(start, len(handles) + 1):
+        fig = plt.figure(figsize=(PRINT_W, 1))
+        leg = fig.legend(handles, labels, ncol=-(-len(handles) // nrows), **LEGEND_KW)
+        fig.canvas.draw()
+        w = leg.get_window_extent().width / fig.dpi
+        plt.close(fig)
+        if w <= width:
+            return nrows
+    return len(handles)
+
+
+def legend_rows(ax, handles, labels, nrows=2):
+    """legend across the figure width in nrows rows (ax: an empty full-width axes)"""
+    ax.axis("off")
+    ax.legend(handles, labels, ncol=-(-len(handles) // nrows), **LEGEND_KW)
 
 
 def three_cameras(axes, frame, trajs, dotted=None, cams=("cam_l0", "cam_f0", "cam_r0")):
@@ -476,7 +554,7 @@ def three_cameras(axes, frame, trajs, dotted=None, cams=("cam_l0", "cam_f0", "ca
                 uv, keep = project(cam, densify(traj), z)
                 ax.plot(uv[keep, 0], uv[keep, 1], color=colour, linestyle=":", linewidth=2.6, zorder=30)
             uv, keep = project(cam, traj[-1:, :2], z)
-            if keep[0] and 0 < uv[0, 0] < w and h * 0.3 < uv[0, 1] < h:
+            if keep[0] and 0 < uv[0, 0] < w and h * CAM_CROP[0] < uv[0, 1] < h * CAM_CROP[1]:
                 ax.plot(uv[0, 0], uv[0, 1], marker="*", markersize=8, color=colour if ls == "-" else "white",
                         markeredgecolor="white" if ls == "-" else colour, markeredgewidth=0.9, zorder=40)
 
@@ -515,9 +593,14 @@ def run_rules(args):
                 assert sn["nc"] == 0 and sn["t"] is not None, (tok, k, sn)
             geo = {f"_{k}{j}": g for k, sn in snaps.items() for j, g in enumerate([sn["ego"], *sn["agents"]])}
             lim = bev_extent({"human": hum, **tr, **geo})  # the collision (ego, agent hit) stays inside the map
+            hs = [plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)] + \
+                map_legend_handles(future=False, footprint=bool(snaps))
+            labels = [f"human: EPDMS {fmt_scores(human.loc[tok])}"] + [h.get_label() for h in hs[1:]]
+            nleg = legend_nrows(hs, labels)
             # inches: camera labels, cameras, title, maps, title, maps, gap, legend
-            rows = [CAM_LABEL_H, CAM_H, 0.40, MAP_W, 0.40, MAP_W, 0.06, 0.76]
-            fig = plt.figure(figsize=(PRINT_W, sum(rows) / 0.98))
+            mh = MAP_W * map_ratio(lim)
+            rows = [CAM_LABEL_H, CAM_H, 0.40, mh, 0.40, mh, 0.07, nleg * LEGEND_ROW_H]
+            fig = plt.figure(figsize=(PRINT_W, sum(rows) / 0.985))
             gs = fig.add_gridspec(len(rows), 3, height_ratios=rows, hspace=0, wspace=0.04)
             three_cameras(camera_row(fig, gs[1, :]), frame, {"human": hum, "mixture + EC n64": tr["mixture + EC n64"]})
             order = ["argmax", "heads", "shortlist k256", "mixture λ10", "mixture + EC n64", "shortlist + EC n64"]
@@ -525,17 +608,11 @@ def run_rules(args):
                 ax = fig.add_subplot(gs[3 + 2 * (j // 3), j % 3])
                 draw_bev(ax, scene, {"human": hum, k: tr[k]}, None, lim=lim)
                 if k in snaps:  # NAVSIM's collision: ego, agent hit, time
-                    draw_collision(ax, snaps[k], STYLE[k][0])
+                    draw_collision(ax, snaps[k], STYLE[k][0], avoid=frame.annotations.boxes)
                 ax.set_title(f"{SHORT[k]}\nEPDMS {fmt_scores(scores[k].loc[tok])}",
                              color="#b00000" if scores[k].loc[tok, "score"] < 0.5 else "black")
-            lax = fig.add_subplot(gs[7, :])
-            lax.axis("off")
-            lax.legend([plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)] +
-                       map_legend_handles(future=False, footprint=bool(snaps)),
-                       [f"human (logged): EPDMS {fmt_scores(human.loc[tok])}"] +
-                       [h.get_label() for h in map_legend_handles(future=False, footprint=bool(snaps))], loc="upper center", ncol=4, frameon=False,
-                       handlelength=1.6, columnspacing=1.0)
-            fig.subplots_adjust(left=0.01, right=0.99, top=0.985, bottom=0.005)
+            legend_rows(fig.add_subplot(gs[7, :]), hs, labels, nleg)
+            fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.005)
             f = out_root / cat / f"{i:02d}_{tok}.png"
             fig.savefig(f, dpi=args.dpi)
             plt.close(fig)
@@ -635,15 +712,23 @@ def run_consecutive(args):
             prev_in = {k: to_frame(trp[k], pp, pc) for k in names}
             hum = scene.get_future_trajectory().poses
             lim = bev_extent({"human": hum, **{k: tr[k] for k in names}}, {k: (v, "k", ":") for k, v in prev_in.items()})
-            fig = plt.figure(figsize=(PRINT_W, 7.3))
-            gs = fig.add_gridspec(3, 3, hspace=0.38, wspace=0.04)
-            grid = [["argmax", "shortlist k256", "mixture λ10"],
-                    ["argmax + EC n64", "shortlist + EC n64", "mixture + EC n64"], ["heads", "human", None]]
+            # 2 rows of 4 (inches): titles (3 lines), maps, titles, maps, gap, legend (2 rows); top row the rules
+            # without and the heads, bottom row their consistency versions and the human
+            lines = [plt.Line2D([], [], color="0.2", linewidth=1.4), plt.Line2D([], [], color="0.2", linestyle=":", linewidth=1.4),
+                     plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)]
+            hs = lines + map_legend_handles(future=False)
+            labels = ["plan at t", "plan at t − 0.5 s", "human (logged)"] + [h.get_label() for h in hs[3:]]
+            nleg = legend_nrows(hs, labels)
+            mw = 0.98 * PRINT_W / (4 + 3 * 0.04)
+            mh = mw * map_ratio(lim)
+            rows = [0.53, mh, 0.53, mh, 0.07, nleg * LEGEND_ROW_H]
+            fig = plt.figure(figsize=(PRINT_W, sum(rows) / 0.99))
+            gs = fig.add_gridspec(len(rows), 4, height_ratios=rows, hspace=0, wspace=0.04)
+            grid = [["argmax", "shortlist k256", "mixture λ10", "heads"],
+                    ["argmax + EC n64", "shortlist + EC n64", "mixture + EC n64", "human"]]
             for r, keys in enumerate(grid):
                 for j, k in enumerate(keys):
-                    if k is None:
-                        continue
-                    ax = fig.add_subplot(gs[r, j])
+                    ax = fig.add_subplot(gs[1 + 2 * r, j])
                     if k == "human":
                         hum_prev = to_frame(loader2.get_scene_from_token(prev).get_future_trajectory().poses, pp, pc)
                         draw_bev(ax, scene, {"human": hum}, extra={"t − 0.5 s": (hum_prev, "0.35", ":")}, lim=lim)
@@ -655,16 +740,10 @@ def run_consecutive(args):
                         row, name = scores[k].loc[tok], SHORT[k]
                         jm = float(np.linalg.norm(prev_in[k][-1, :2] - tr[k][-1, :2]))
                     passed = row["two_frame_extended_comfort"] == 1
-                    ax.set_title(f"{name}\nEC {'pass' if passed else 'fail'}, moved {jm:.1f} m · EPDMS {row['score']:.2f}",
+                    ax.set_title(f"{name}\nEC {'pass' if passed else 'fail'}, moved {jm:.1f} m\nEPDMS {row['score']:.2f}",
                                  color="black" if passed else "#b00000")
-            lax = fig.add_subplot(gs[2, 2])
-            lax.axis("off")
-            lines = [plt.Line2D([], [], color="0.2", linewidth=1.4), plt.Line2D([], [], color="0.2", linestyle=":", linewidth=1.4),
-                     plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)]
-            lax.legend(lines + map_legend_handles(future=False),
-                       ["plan at t", "plan at t − 0.5 s", "human (logged)"] + [h.get_label() for h in map_legend_handles(future=False)],
-                       loc="center", ncol=1, frameon=False, handlelength=1.6, labelspacing=0.35)
-            fig.subplots_adjust(left=0.01, right=0.99, top=0.945, bottom=0.01)
+            legend_rows(fig.add_subplot(gs[5, :]), hs, labels, nleg)
+            fig.subplots_adjust(left=0.01, right=0.99, top=0.995, bottom=0.005)
             f = out_root / cat / f"{i:02d}_{tok}.png"
             fig.savefig(f, dpi=args.dpi)
             plt.close(fig)

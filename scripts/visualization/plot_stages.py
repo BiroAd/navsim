@@ -99,26 +99,32 @@ def main():
                     assert snaps[st[0]]["nc"] == 0 and snaps[st[0]]["t"] is not None, (tok, st[0], snaps[st[0]])
             geo = {f"_{k}{j}": g for k, sn in snaps.items() for j, g in enumerate([sn["ego"], *sn["agents"]])}
             lim = pq.bev_extent({"human": hum, **plans, **geo})
-            # inches: camera labels, cameras, title, maps, title, maps
-            rows = [pq.CAM_LABEL_H, pq.CAM_H, 0.40, pq.MAP_W, 0.40, pq.MAP_W]
-            fig = plt.figure(figsize=(pq.PRINT_W, sum(rows) / 0.98))
+            # inches: camera labels, cameras, title, maps, title, maps (the legend fills the sixth panel)
+            mh = pq.MAP_W * pq.map_ratio(lim)
+            rows = [pq.CAM_LABEL_H, pq.CAM_H, 0.40, mh, 0.40, mh]
+            fig = plt.figure(figsize=(pq.PRINT_W, sum(rows) / 0.99))
             gs = fig.add_gridspec(len(rows), 3, height_ratios=rows, hspace=0, wspace=0.04)
-            pq.three_cameras(pq.camera_row(fig, gs[1, :]), frame, {"human": hum, "s4": plans["s4"]})
+            pq.three_cameras(pq.camera_row(fig, gs[1, :], fontsize=7), frame, {"human": hum, "s4": plans["s4"]})
             for j, s in enumerate(STAGES):
                 ax = fig.add_subplot(gs[3 + 2 * (j // 3), j % 3])
                 pq.draw_bev(ax, scene, {"human": hum, s[0]: plans[s[0]]}, None, lim=lim)
                 row = scores[s[0]].loc[tok]
                 if s[0] in snaps:  # NAVSIM's collision: ego, agent hit, time
-                    pq.draw_collision(ax, snaps[s[0]], s[5])
+                    pq.draw_collision(ax, snaps[s[0]], s[5], avoid=frame.annotations.boxes)
                 ax.set_title(f"{s[1]}\nEPDMS {pq.fmt_scores(row)}", color="#b00000" if row["score"] < 0.5 else "black", fontsize=7)
-            lax = fig.add_subplot(gs[5, 2])
+            lax = fig.add_subplot(gs[4:6, 2])  # the sixth panel and its title row: human (one line), map in 2 columns
             lax.axis("off")
-            lax.legend([plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)] +
-                       pq.map_legend_handles(future=False, footprint=bool(snaps)),
-                       [f"human (logged): EPDMS {pq.fmt_scores(human.loc[tok])}"] +
-                       [h.get_label() for h in pq.map_legend_handles(future=False, footprint=bool(snaps))], loc="center", ncol=1, frameon=False,
-                       handlelength=1.6, labelspacing=0.3)
-            fig.subplots_adjust(left=0.01, right=0.99, top=0.985, bottom=0.005)
+            kw = dict(frameon=False, handlelength=1.5, handletextpad=0.5, columnspacing=0.8, borderaxespad=0.0,
+                      labelspacing=0.35)
+            hs = pq.map_legend_handles(future=False, footprint=bool(snaps))
+            wide = [h for h in hs if h.get_label().startswith("collision")]  # too long for half the panel width
+            hs = [h for h in hs if h not in wide]
+            top = [plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)] + wide
+            lax.add_artist(lax.legend(top, [f"human (logged): EPDMS {pq.fmt_scores(human.loc[tok])}"] +
+                                      [h.get_label() for h in wide], loc="upper left", bbox_to_anchor=(0.04, 0.97), **kw))
+            lax.legend(hs, [h.get_label() for h in hs], ncol=2, loc="upper left",
+                       bbox_to_anchor=(0.04, 0.97 - (0.05 + 0.125 * len(top)) / (0.40 + mh)), **kw)
+            fig.subplots_adjust(left=0.01, right=0.99, top=0.995, bottom=0.005)
             f = args.out_dir / cat / f"{i:02d}_{tok}.png"
             fig.savefig(f, dpi=args.dpi)
             plt.close(fig)

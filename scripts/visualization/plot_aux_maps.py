@@ -35,6 +35,8 @@ COLORS = ["#ffffff", "#D3D3D3", "#d4d19e", "#4d4d4d", "#edc948", "#699CDB", "#b0
 SEM_CMAP = ListedColormap(COLORS)
 NO_LANE = 255
 BINS = 36
+VIEW_X = (-16, 64)  # shown forward range (m); the backbone figure starts 6 m behind the ego (--view-back)
+CAM_CROP = (0.30, 0.97)  # kept camera rows (fraction of the height), as plot_qualitative.CAM_CROP
 
 
 def loader_for(tokens, logs, sensor_path):
@@ -50,7 +52,7 @@ def loader_for(tokens, logs, sensor_path):
 def bev_ax(ax, title):
     ax.add_patch(Rectangle((-0.95, -1.0), 1.9, 4.9, facecolor="#d62728", edgecolor="black", lw=0.6, zorder=5))  # ego
     ax.set_xlim(EXTENT[0], EXTENT[1])
-    ax.set_ylim(-16, 64)
+    ax.set_ylim(*VIEW_X)
     ax.set_xticks([])
     ax.set_yticks([])
     ax.set_title(title, fontsize=9)
@@ -82,7 +84,7 @@ def camera(ax, scene, name="cam_f0"):
     img = getattr(scene.frames[3].cameras, name).image
     ax.imshow(img)
     h = img.shape[0]
-    ax.set_ylim(h * 0.99, h * 0.25)
+    ax.set_ylim(h * CAM_CROP[1], h * CAM_CROP[0])
     ax.axis("off")
 
 
@@ -95,6 +97,8 @@ def main():
     p.add_argument("--out-dir", type=Path, required=True)
     p.add_argument("--dpi", type=int, default=300)
     p.add_argument("--drift-scenes", type=int, nargs="*", default=[0], help="scene indices of the backbone figures")
+    p.add_argument("--view-back", type=float, default=6.0,
+                   help="backbone figures: metres shown behind the ego (the maps cover 16; the rest is cropped)")
     args = p.parse_args()
     m = np.load(args.maps)
     tokens, logs = list(m["token"]), list(m["log"])
@@ -142,19 +146,28 @@ def main():
     if comp:  # backbone comparison, one figure per --drift-scenes index, sized for 0.8 x the thesis text width:
         # columns = ground truth and each backbone (--labels), rows = semantics, drivable area, lane direction
         plt.rcParams.update({"font.size": 7.5, "axes.titlesize": 7.5, "legend.fontsize": 6.5})
+        global VIEW_X
+        VIEW_X = (-args.view_back, 64)
         for r in args.drift_scenes:
             scene = loader.get_scene_from_token(tokens[r])
             sources = [("ground truth", None)] + list(zip(labels, [m, *comp]))
             n = len(sources)
-            fig = plt.figure(figsize=(4.8, 6.5))  # camera row taller than the images: room for the column titles
-            gs = fig.add_gridspec(5, n, height_ratios=[0.63, 1.25, 1.25, 1.25, 0.50], hspace=0.22, wspace=0.03)
-            sub = gs[0, :].subgridspec(1, 3, wspace=0.02)  # front-left, front, front-right cameras
+            W, left, right = 4.8, 0.07, 0.99
+            aw = (right - left) * W
+            mw = aw / (n + 0.03 * (n - 1))  # map width (wspace 0.03)
+            mh = mw * (VIEW_X[1] - VIEW_X[0]) / (EXTENT[0] - EXTENT[1])
+            ch = (aw / (3 + 2 * 0.02)) * (CAM_CROP[1] - CAM_CROP[0]) * 1080 / 1920  # camera height (wspace 0.02)
+            # inches: camera labels, cameras, column titles, 3 x (map, gap), legend and colour bar
+            rows = [0.17, ch, 0.32, mh, 0.05, mh, 0.05, mh, 0.08, 0.40]
+            fig = plt.figure(figsize=(W, sum(rows) / 0.99))
+            gs = fig.add_gridspec(len(rows), n, height_ratios=rows, hspace=0, wspace=0.03)
+            sub = gs[1, :].subgridspec(1, 3, wspace=0.02)  # front-left, front, front-right cameras
             for j, (name, lab) in enumerate([("cam_l0", "front left"), ("cam_f0", "front"), ("cam_r0", "front right")]):
                 cax = fig.add_subplot(sub[0, j])
                 camera(cax, scene, name)
-                cax.set_title(lab, fontsize=6, pad=1.5, color="#333333")
+                cax.set_title(lab, fontsize=7, pad=2)
             for c, (lab, mm) in enumerate(sources):
-                axs = [fig.add_subplot(gs[1 + k, c]) for k in range(3)]
+                axs = [fig.add_subplot(gs[3 + 2 * k, c]) for k in range(3)]
                 if mm is None:
                     show_sem(axs[0], m["sem_target"][r], "")
                     show_drv(axs[1], m["drv_target"][r], m["drv_target"][r], "")
@@ -168,15 +181,18 @@ def main():
                                  "after RL\nfine-tuning").replace("ground truth", "ground\ntruth"), fontsize=7, pad=2)
                 if c == 0:
                     for ax, t in zip(axs, ["BEV semantics", "drivable area", "lane direction"]):
-                        ax.set_ylabel(t, fontsize=7.5)
-            lax = fig.add_subplot(gs[4, :])
+                        ax.set_ylabel(t, fontsize=7)
+            lsub = gs[9, :].subgridspec(1, 2, wspace=0.05, width_ratios=[1.1, 1])
+            lax = fig.add_subplot(lsub[0, 0])
             lax.axis("off")
-            lax.legend(handles=legend, loc="upper left", ncol=2, frameon=False, bbox_to_anchor=(-0.02, 1.05),
-                       handlelength=1.4, columnspacing=0.8)
-            cb = fig.colorbar(im, cax=fig.add_axes([0.58, 0.06, 0.38, 0.012]), orientation="horizontal")
-            cb.set_label("lane direction relative to ego heading (deg)", fontsize=6.5)
-            cb.ax.tick_params(labelsize=6)
-            fig.subplots_adjust(left=0.07, right=0.99, top=0.975, bottom=0.005)
+            lax.legend(handles=legend, loc="upper left", ncol=2, frameon=False, borderaxespad=0.0, borderpad=0.0,
+                       handlelength=1.4, columnspacing=0.8, labelspacing=0.3)
+            rax = fig.add_subplot(lsub[0, 1])
+            rax.axis("off")
+            cb = fig.colorbar(im, cax=rax.inset_axes([0.02, 0.80, 0.96, 0.13]), orientation="horizontal")
+            cb.set_label("lane direction relative to ego heading (deg)", fontsize=6.5, labelpad=1)
+            cb.ax.tick_params(labelsize=6, pad=1)
+            fig.subplots_adjust(left=left, right=right, top=0.995, bottom=0.005)
             f = args.out_dir / f"backbones_scene{r:02d}.png"
             fig.savefig(f, dpi=args.dpi)
             plt.close(fig)

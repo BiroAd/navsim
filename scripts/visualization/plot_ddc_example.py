@@ -83,15 +83,19 @@ def main():
     res = {"human (logged)": (hum, "black", ddc(hum, pose, route, inter, 0.1)),
            "planner (mixture + consistency)": (plan[:, :2], "#d62728", ddc(plan[:, :2], pose, route, inter, 0.1))}
     trajs = {"human": hum8, "mixture + EC n64": plan}
-    fig, ax = plt.subplots(figsize=(4.8, 4.95))  # print: 0.8 x text width (150 mm)
-    lim = pq.bev_extent(trajs, margin=10)
+    lim = pq.bev_extent(trajs, margin=10)  # forward to the right, as in every scene figure
+    # print: 0.8 x text width (150 mm); inches: title (2 lines), map, legend (2 rows)
+    W, top, bot = 4.8, 0.40, 0.42
+    ah = 0.97 * W * pq.map_ratio(lim)
+    fig = plt.figure(figsize=(W, top + ah + bot))
+    ax = fig.add_axes([0.015, bot / (top + ah + bot), 0.97, ah / (top + ah + bot)])
     pq.draw_bev(ax, scene, trajs, None, lim=lim)
     for poly in getattr(route, "geoms", [route]):
         xy = to_local(np.asarray(poly.exterior.coords), pose)
-        ax.fill(xy[:, 1], xy[:, 0], color="#4c9be8", alpha=0.18, zorder=3, lw=0)
+        ax.fill(xy[:, 0], xy[:, 1], color="#4c9be8", alpha=0.18, zorder=3, lw=0)
     for name, (xy, col, (onc, worst, val)) in res.items():
         pts = np.concatenate([[[0.0, 0.0]], xy])
-        ax.scatter(pts[onc, 1], pts[onc, 0], s=12, c="#e7298a", zorder=40, edgecolors="white", linewidths=0.5)
+        ax.scatter(pts[onc, 0], pts[onc, 1], s=12, c="#e7298a", zorder=40, edgecolors="white", linewidths=0.5)
     off = {"human (logged)": pq.per_scene("human_agent_non_reactive", suffix="").loc[args.token],
            "planner (mixture + consistency)": pq.per_scene(f"{args.model}_own_ecseq_mix10_n64_argmax").loc[args.token]}
     lines = [f"{n.split(' (')[0]}: official DDC {off[n]['driving_direction_compliance']:.1f}, EPDMS {off[n]['score']:.2f}"
@@ -101,8 +105,8 @@ def main():
                        plt.Line2D([], [], color="black", linestyle="--", label="human (logged)"),
                        plt.Line2D([], [], color="#d62728", label="planner (mixture + consistency)"),
                        plt.Line2D([], [], color="#e7298a", marker="o", linestyle="", label="pose outside the route lanes (counts for DDC)")],
-              loc="upper center", bbox_to_anchor=(0.5, -0.01), ncol=2, fontsize=6.5, frameon=False)  # below the map
-    fig.tight_layout()
+              loc="upper center", bbox_to_anchor=(0.5, -0.02), ncol=2, fontsize=6.5, frameon=False,
+              borderaxespad=0.0)  # below the map
     args.out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out, dpi=300)
     print(args.out, lines)

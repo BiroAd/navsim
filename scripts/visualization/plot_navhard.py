@@ -52,9 +52,9 @@ def draw_group(ax, traj, keys, lw=1.8, dash=3.0):
     n = len(keys)
     for j, k in enumerate(keys):
         ls = "-" if n == 1 else (((n - j) % n) * dash, (dash, dash * (n - 1)))  # rule j is on in the j-th dash
-        ax.plot(pts[:, 1], pts[:, 0], color=COLORS[k], linewidth=lw, linestyle=ls, solid_capstyle="round",
+        ax.plot(pts[:, 0], pts[:, 1], color=COLORS[k], linewidth=lw, linestyle=ls, solid_capstyle="round",
                 dash_capstyle="butt", zorder=26 + j)
-    ax.plot(pts[-1, 1], pts[-1, 0], marker="*", markersize=7.5, color=COLORS[keys[-1]], markeredgecolor="white",
+    ax.plot(pts[-1, 0], pts[-1, 1], marker="*", markersize=7.5, color=COLORS[keys[-1]], markeredgecolor="white",
             markeredgewidth=0.5, zorder=40)
 
 
@@ -171,21 +171,10 @@ def main():
                 ("synthetic follow-up, failed", "stage_two")]
         if args.mode == "rescue":
             cols = [("original scene (stage one)", "stage_one"), ("synthetic follow-up (stage two)", "stage_two")]
-        # rows in inches: one full-width camera strip (front left, front, front right) per scene, stacked; then the
-        # title lines, the square maps side by side, a gap and the legend
-        n = len(cols)
-        map_w = (0.98 * pq.PRINT_W) / (n + 0.04 * (n - 1))
-        rows = [pq.CAM_LABEL_H, pq.CAM_H] * n + [0.74, map_w, 0.06, 0.80]  # titles up to 5 lines; legend 5 rows
-        fig = plt.figure(figsize=(pq.PRINT_W, sum(rows) / 0.985))
-        gs = fig.add_gridspec(len(rows), n, height_ratios=rows, hspace=0, wspace=0.04)
-        r0 = 2 * n  # first row after the camera strips
-        for c, (tok, (head, stage)) in enumerate(zip(toks, cols)):
+        data = []  # per scene: scene, plans, trajectories drawn (with the human where there is one), map limits
+        for tok, (head, stage) in zip(toks, cols):
             scene = loader.get_scene_from_token(tok)
-            frame = scene.frames[scene.scene_metadata.num_history_frames - 1]
             pl = plans(tok)
-            pq.STYLE.update({k: (COLORS[k], "-", 2.2, 26 + j) for j, k in enumerate(RULES)})  # cameras
-            cam_axes = pq.camera_row(fig, gs[1 + 2 * c, :], prefix=head.split(" (")[0] + ": ")
-            ax = fig.add_subplot(gs[r0 + 1, c])
             trajs = dict(pl)
             hum = None
             if stage == "stage_one":
@@ -194,7 +183,31 @@ def main():
                 hum = human_from_original(tok, scene)
             if hum is not None and len(hum) == 8:
                 trajs = {"human": hum, **pl}
-            pq.draw_bev(ax, scene, {"human": hum} if "human" in trajs else {}, None, lim=pq.bev_extent(trajs))
+            data.append((scene, pl, trajs, hum, pq.bev_extent(trajs)))
+        ratio = max(pq.map_ratio(d[4]) for d in data)  # one panel height: the other maps get more lateral room
+        # rows in inches: one full-width camera strip (front left, front, front right) per scene, stacked; then the
+        # title lines, the maps side by side, a gap and the legend (3 rows)
+        n = len(cols)
+        map_w = (0.98 * pq.PRINT_W) / (n + 0.04 * (n - 1))
+        same = plt.Line2D([], [], color=COLORS["shortlist k256"], gapcolor=COLORS["shortlist + EC n64"], linewidth=1.8,
+                          linestyle=(0, (2, 2)))  # two-colour dashes, as identical plans are drawn
+        handles = [plt.Line2D([], [], color=COLORS[k], linewidth=1.8) for k in RULES] + [same] + \
+                  [plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)] + pq.map_legend_handles(future=False)
+        labels = list(RULES.values()) + ["same plan: alternating dashes"] + ["human (logged; original scene only)"] + \
+                 [h.get_label() for h in pq.map_legend_handles(future=False)]
+        nleg = pq.legend_nrows(handles, labels)
+        rows = [pq.CAM_LABEL_H, pq.CAM_H] * n + [0.74, map_w * ratio, 0.07, nleg * pq.LEGEND_ROW_H]  # titles <= 5 lines
+        fig = plt.figure(figsize=(pq.PRINT_W, sum(rows) / 0.99))
+        gs = fig.add_gridspec(len(rows), n, height_ratios=rows, hspace=0, wspace=0.04)
+        r0 = 2 * n  # first row after the camera strips
+        for c, (tok, (head, stage), (scene, pl, trajs, hum, lim)) in enumerate(zip(toks, cols, data)):
+            frame = scene.frames[scene.scene_metadata.num_history_frames - 1]
+            pq.STYLE.update({k: (COLORS[k], "-", 2.2, 26 + j) for j, k in enumerate(RULES)})  # cameras
+            cam_axes = pq.camera_row(fig, gs[1 + 2 * c, :], prefix=head.split(" (")[0] + ": ", fontsize=6.8)
+            ax = fig.add_subplot(gs[r0 + 1, c])
+            ym, half = (lim[2] + lim[3]) / 2, ratio * (lim[1] - lim[0]) / 2
+            lim = (lim[0], lim[1], ym - half, ym + half)
+            pq.draw_bev(ax, scene, {"human": hum} if "human" in trajs else {}, None, lim=lim)
             groups = []  # rules with the same plan (RULES order); each group is drawn once
             for k in RULES:
                 g = next((g for g in groups if np.abs(pl[g[0]] - pl[k]).max() < 1e-3), None)
@@ -208,16 +221,8 @@ def main():
                     names = [RULES[k].split(" (")[0].lower().replace("policy", "policy (argmax)") for k in g]
                     lines.append("same plan: " + ("all three rules" if len(g) == 3 else " and ".join(names)))
             ax.set_title(f"{head}\n" + "\n".join(lines), fontsize=6.8)
-        same = plt.Line2D([], [], color=COLORS["shortlist k256"], gapcolor=COLORS["shortlist + EC n64"], linewidth=1.8,
-                          linestyle=(0, (2, 2)))  # two-colour dashes, as identical plans are drawn
-        handles = [plt.Line2D([], [], color=COLORS[k], linewidth=1.8) for k in RULES] + [same] + \
-                  [plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)] + pq.map_legend_handles(future=False)
-        labels = list(RULES.values()) + ["same plan: alternating dashes"] + ["human (logged; original scene only)"] + \
-                 [h.get_label() for h in pq.map_legend_handles(future=False)]
-        lax = fig.add_subplot(gs[r0 + 3, :])
-        lax.axis("off")
-        lax.legend(handles, labels, loc="upper center", ncol=4, frameon=False, handlelength=1.8, columnspacing=1.0)
-        fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.005)
+        pq.legend_rows(fig.add_subplot(gs[r0 + 3, :]), handles, labels, nleg)
+        fig.subplots_adjust(left=0.01, right=0.99, top=0.995, bottom=0.005)
         f = args.out_dir / f"{i:02d}_{toks[0]}.png"
         fig.savefig(f, dpi=args.dpi)
         plt.close(fig)

@@ -1452,8 +1452,8 @@ one official row per training stage.
 - **Print layout (2026-11-22)** in `exp/qualitative_v3/`. Changes:
   - Figures are 6 in wide (text width 150 mm) with 7-8 pt fonts, 300 dpi. Rules figures show the front camera plus a
     2×3 grid of maps.
-  - A map / agent legend is added, and agents' future positions (+1 ... +4 s) are drawn faintly so collision partners
-    are visible.
+  - A map / agent legend is added. Where a plan collides (NC 0) the map shows NAVSIM's own collision (simulated ego,
+    agent hit, time; `CollisionSnapshot` in plot_qualitative.py); agents' future positions are no longer drawn.
   - The aux maps use NAVSIM's colours.
   - The stage chart uses numbered ticks plus a stage line.
   - New: `plot_rule_scatter.py`, navtest vs navhard per rule over the 6 seeds.
@@ -1462,6 +1462,14 @@ one official row per training stage.
   - Camera strip (front left, front, front right, labelled, plans projected in all three) in the rules, stage, aux
     and navhard figures (navhard: one strip per scene, stacked; the synthetic scenes have rendered side cameras).
     Render jobs 15343997 (rules), 15343998 (stages), 15343999 (navhard), 15344003 (aux).
+  - Compact layout (2026-11-23), so a figure shares its page with text (printed heights 87-131 mm, before 141-185):
+    maps forward to the right (NAVSIM's view turned 90° clockwise, nothing mirrored) and cropped to the plans,
+    3:2 landscape up to square, at least 32 × 21 m; camera rows 30-97 % of the image height; camera labels in the
+    panel-title size; legends in as few rows as fit the width (`legend_nrows`), the stage legend in the sixth panel;
+    consecutive figures 2 rows of 4 (base rules + heads, consistency rules + human); aux backbone maps from 6 m
+    behind the ego (`--view-back`, the decoder covers 16 m) with tighter spacing; the collision time label goes
+    where it overlaps no drawn box. Render jobs 15347597 (rules / consecutive), 15347598 (stages), 15347599
+    (navhard), 15347589 (aux), 15347600 (DDC).
 
   Render jobs: 15342005 (rules / consecutive), 15341982 (curves), 15342115 (stages), 15342017 (aux), 15342522 (navhard)
   and 15342532 (DDC). Curated set for the thesis: `exp/qualitative/selected3/{main,appendix}/`, copied by
