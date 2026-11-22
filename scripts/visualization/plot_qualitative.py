@@ -344,28 +344,34 @@ def draw_collision(ax, snap, colour):
     txt.set_path_effects([matplotlib.patheffects.withStroke(linewidth=1.5, foreground="white")])
 
 
-def draw_future_agents(ax, scene, times=(1.0, 2.0, 3.0, 4.0)):
-    """Moving agents at +1 ... +4 s (fading dashed outlines) in the current ego frame: makes collisions with agents that
-    are not yet next to the ego at t visible."""
+def draw_future_agents(ax, scene, t=4.0, min_move=1.0):
+    """One dashed outline at +t s (the end of the plans) for every agent that is present now and moves more than
+    min_move metres by then (same track token in both frames), in the current ego frame. Returns how many were drawn
+    (the legend lists the entry only if > 0). Collisions are shown separately (draw_collision)."""
     h = scene.scene_metadata.num_history_frames - 1
+    i = h + int(round(t / 0.5))
+    if i >= len(scene.frames):  # synthetic navhard scenes have no future frames
+        return 0
     pc = np.array(scene.frames[h].ego_status.ego_pose, dtype=float)
-    for k, t in enumerate(times):
-        i = h + int(round(t / 0.5))
-        if i >= len(scene.frames):
-            break
-        f = scene.frames[i]
-        pf = np.array(f.ego_status.ego_pose, dtype=float)
-        for b, n in zip(f.annotations.boxes, f.annotations.names):
-            col = AGENT_COLORS.get(n)
-            if col is None:
-                continue
-            x, y, hd = to_frame(np.array([[b[0], b[1], b[6]]], dtype=float), pf, pc)[0]
-            L, W = b[3], b[4]
-            cx = np.array([L, L, -L, -L, L]) / 2
-            cy = np.array([W, -W, -W, W, W]) / 2
-            px, py = x + np.cos(hd) * cx - np.sin(hd) * cy, y + np.sin(hd) * cx + np.cos(hd) * cy
-            ax.plot(py, px, color=darker(col), linewidth=1.1 - 0.15 * k, linestyle=(0, (2, 1.4)),
-                    alpha=0.95 - 0.17 * k, zorder=15)  # +1 s darkest and thickest, fading to +4 s
+    a0 = scene.frames[h].annotations  # boxes of the current frame are already in the current ego frame
+    now = {tok: b[:2].astype(float) for b, tok in zip(a0.boxes, a0.track_tokens)}
+    f = scene.frames[i]
+    pf = np.array(f.ego_status.ego_pose, dtype=float)
+    n = 0
+    for b, name, tok in zip(f.annotations.boxes, f.annotations.names, f.annotations.track_tokens):
+        col = AGENT_COLORS.get(name)
+        if col is None or tok not in now:
+            continue
+        x, y, hd = to_frame(np.array([[b[0], b[1], b[6]]], dtype=float), pf, pc)[0]
+        if np.hypot(x - now[tok][0], y - now[tok][1]) < min_move:
+            continue
+        L, W = b[3], b[4]
+        cx = np.array([L, L, -L, -L, L]) / 2
+        cy = np.array([W, -W, -W, W, W]) / 2
+        px, py = x + np.cos(hd) * cx - np.sin(hd) * cy, y + np.sin(hd) * cx + np.cos(hd) * cy
+        ax.plot(py, px, color=darker(col), linewidth=0.9, linestyle=(0, (2, 1.4)), zorder=15)
+        n += 1
+    return n
 
 
 def map_legend_handles(future=True, footprint=False):
@@ -379,8 +385,8 @@ def map_legend_handles(future=True, footprint=False):
          Patch(facecolor="#edc948", edgecolor="black", linewidth=0.4, label="static object"),
          Patch(facecolor="#DE7061", edgecolor="black", linewidth=0.5, label="ego vehicle")]
     if future:
-        h.append(plt.Line2D([], [], color=darker("#699CDB"), linestyle=(0, (2, 1.4)), linewidth=1.0,
-                            label="agents at +1 … +4 s (fading)"))
+        h.append(plt.Line2D([], [], color=darker("#699CDB"), linestyle=(0, (2, 1.4)), linewidth=0.9,
+                            label="moving agent at +4 s"))
     if footprint:
         h.append(Patch(facecolor="none", edgecolor="0.3", linewidth=1.0, label="collision: ego, agent hit"))
     h.append(plt.Line2D([], [], color="0.3", marker="*", linestyle="", markersize=7, label="end point"))
@@ -548,7 +554,7 @@ def run_rules(args):
             for j, k in enumerate(order):
                 ax = fig.add_subplot(gs[3 + 2 * (j // 3), j % 3])
                 draw_bev(ax, scene, {"human": hum, k: tr[k]}, None, lim=lim)
-                draw_future_agents(ax, scene)
+                n_future = draw_future_agents(ax, scene)
                 if k in snaps:  # NAVSIM's collision: ego, agent hit, time
                     draw_collision(ax, snaps[k], STYLE[k][0])
                 ax.set_title(f"{SHORT[k]}\nEPDMS {fmt_scores(scores[k].loc[tok])}",
@@ -556,8 +562,9 @@ def run_rules(args):
             lax = fig.add_subplot(gs[7, :])
             lax.axis("off")
             lax.legend([plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)] +
-                       map_legend_handles(footprint=bool(snaps)), [f"human (logged): EPDMS {fmt_scores(human.loc[tok])}"] +
-                       [h.get_label() for h in map_legend_handles(footprint=bool(snaps))], loc="upper center", ncol=4, frameon=False,
+                       map_legend_handles(future=n_future > 0, footprint=bool(snaps)),
+                       [f"human (logged): EPDMS {fmt_scores(human.loc[tok])}"] +
+                       [h.get_label() for h in map_legend_handles(future=n_future > 0, footprint=bool(snaps))], loc="upper center", ncol=4, frameon=False,
                        handlelength=1.6, columnspacing=1.0)
             fig.subplots_adjust(left=0.01, right=0.99, top=0.985, bottom=0.005)
             f = out_root / cat / f"{i:02d}_{tok}.png"
