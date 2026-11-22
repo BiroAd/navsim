@@ -179,7 +179,6 @@ def main():
         fig = plt.figure(figsize=(pq.PRINT_W, sum(rows) / 0.985))
         gs = fig.add_gridspec(len(rows), n, height_ratios=rows, hspace=0, wspace=0.04)
         r0 = 2 * n  # first row after the camera strips
-        n_future = 0
         for c, (tok, (head, stage)) in enumerate(zip(toks, cols)):
             scene = loader.get_scene_from_token(tok)
             frame = scene.frames[scene.scene_metadata.num_history_frames - 1]
@@ -202,8 +201,6 @@ def main():
                 g.append(k) if g is not None else groups.append([k])
             for g in groups:
                 draw_group(ax, pl[g[0]], g)
-            if stage == "stage_one":  # synthetic scenes have no future frames
-                n_future += pq.draw_future_agents(ax, scene)
             pq.three_cameras(cam_axes, frame, {k: v for k, v in trajs.items() if k in ("human", "shortlist + EC n64")})
             lines = [f"{RULES[k]}: {fmt(scores[k].loc[tok], stage)}" for k in RULES]
             for g in groups:
@@ -214,9 +211,9 @@ def main():
         same = plt.Line2D([], [], color=COLORS["shortlist k256"], gapcolor=COLORS["shortlist + EC n64"], linewidth=1.8,
                           linestyle=(0, (2, 2)))  # two-colour dashes, as identical plans are drawn
         handles = [plt.Line2D([], [], color=COLORS[k], linewidth=1.8) for k in RULES] + [same] + \
-                  [plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)] + pq.map_legend_handles(n_future > 0)
+                  [plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)] + pq.map_legend_handles(future=False)
         labels = list(RULES.values()) + ["same plan: alternating dashes"] + ["human (logged; original scene only)"] + \
-                 [h.get_label() for h in pq.map_legend_handles(n_future > 0)]
+                 [h.get_label() for h in pq.map_legend_handles(future=False)]
         lax = fig.add_subplot(gs[r0 + 3, :])
         lax.axis("off")
         lax.legend(handles, labels, loc="upper center", ncol=4, frameon=False, handlelength=1.8, columnspacing=1.0)
