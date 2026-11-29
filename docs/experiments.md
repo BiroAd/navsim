@@ -1528,6 +1528,14 @@ All on RL-3 β = 0.005 epoch 1, seed 0 (`rl3_b0.005/2026.11.08.23.46.54`) and th
   n64: navtest 3,329–3,433 of 12,146, navhard 696–731 of 5,912. Official: navtest 0.8481 / 0.8423 / 0.8473 / 0.8491
   (seed 0, s1–s3; mean 0.8467, plain score_heads 0.8117), navhard 0.399 / 0.385 / 0.386 / 0.390 (mean 0.390, plain
   0.360). Table and finding: [final_evaluation.md](final_evaluation.md) "Whole-pipeline replicates of RL-3".
+- **navtest filter off** (the convention of published navtest v2 numbers) for mixture + EC n64: the saved
+  `<run>_own_ecseq_mix10_n64` predictions rescored with `HUMAN_FILTER=false SELECTION=argmax`, explicit
+  `SCORE_NAME=<pred>_argmax_non_reactive_filteroff` (the default name has no filter tag and would have written into the
+  filter-on folder). Jobs 15520852/54/55 (13–14 min); 15520853 (pipe s1) hung on node x1000c6s4b1n1 like v1c job
+  15520675 (one busy core, <150 MB RSS), rerun with `--exclude=x1000c6s4b1n1` as 15520930 (13.8 min). EPDMS off / on:
+  seed 0 0.8727 / 0.9062, s1 0.8713 / 0.9050, s2 0.8724 / 0.9056, s3 0.8752 / 0.9086; mean 0.8729 ± 0.0016. Table:
+  [final_evaluation.md](final_evaluation.md) "Calibration".
+- **Bad node**: x1000c6s4b1n1 stalled both CPU jobs it got today; exclude it for CPU jobs.
 
 ### RL-3 with the GRPO objective (submitted 2026-11-17)
 

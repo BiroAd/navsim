@@ -28,7 +28,8 @@ scorer 0.9189, own heads 0.9178; HC version 0.9180), navtest v2 EPDMS **0.8978**
 λ = 10, pairwise scorer; +0.0025 ± 0.0008 over the control scorer), navhard **0.419** (β = 0.005, shortlist k = 256,
 control scorer; a test-informed rule; own heads 0.412-0.413, pairwise scorer 0.382). Previous (2026-11-09, own heads):
 v1 0.9165 (HC version; 0.9178 with v1 comfort), v2 0.8961, navhard 0.413. **Comparability (section "Calibration"):** navtest v2 here uses the fixed human
-filter; papers report filter-off numbers, where our best is 0.864 (human 0.903). navhard filter-on = leaderboard scoring.
+filter; papers report filter-off numbers, where our best is 0.864 (human 0.903); the final model with the EC rule
+(own heads, mixture + EC n 64) scores 0.873 filter off (0.906 on; 2026-11-29, section "Calibration"). navhard filter-on = leaderboard scoring.
 
 **Best model: p3_aux_policy ep 3 + RL-1 (exact β = 0.02, epoch 12) with `shortlist` k = 256** (p3_aux's LoRA and
 sub-score heads, a policy head trained on top by imitation and then by RL on the codebook scores, everything else
@@ -343,6 +344,16 @@ Jobs: human 15000303 (on) / 15001861 (off); best navtest 15001862 (off); best na
 | Human, NAVSIM v1 paper (Table 1) | – | – | **0.948** | 1.000 | 1.000 | – | – | 0.875 | 1.000 | – | 0.999 (v1 comfort) | – |
 | Best v2 (RL-3 β 0.02 + pairwise scorer, mixture λ 10) | on | 0.8978 | 0.9162 | 0.981 | 0.985 | 0.992 | 0.999 | 0.890 | 0.975 | 0.956 | 0.983 | 0.815 |
 | same | off | **0.8639** | 0.9162 | 0.981 | 0.985 | 0.992 | 0.976 | 0.890 | 0.975 | 0.848 | 0.983 | 0.815 |
+| Final (RL-3 β 0.005 seed 0, own heads, mixture λ 10 + EC rule n 64) | on | 0.9062 | 0.9151 | 0.982 | 0.982 | 0.994 | 0.999 | 0.888 | 0.976 | 0.954 | 0.983 | 0.916 |
+| same | off | **0.8727** | 0.9151 | 0.982 | 0.982 | 0.993 | 0.976 | 0.888 | 0.976 | 0.848 | 0.983 | 0.916 |
+| same, mean of 4 pipeline runs (seed 0, s1–s3) | on | 0.9064 ± 0.0016 | 0.9154 | 0.981 | 0.983 | 0.994 | 0.999 | 0.888 | 0.975 | 0.954 | 0.982 | 0.913 |
+| same, mean of 4 pipeline runs | off | **0.8729 ± 0.0016** | 0.9154 | 0.981 | 0.983 | 0.993 | 0.976 | 0.888 | 0.975 | 0.848 | 0.982 | 0.913 |
+
+Final model filter off (2026-11-29): the saved `<run>_own_ecseq_mix10_n64` predictions rescored with
+`HUMAN_FILTER=false` (folders `..._argmax_non_reactive_filteroff`; jobs 15520852/54/55, pipe s1 15520930 after
+15520853 hung on node x1000c6s4b1n1). Per run off / on: 0.8727 / 0.9062, 0.8713 / 0.9050, 0.8724 / 0.9056,
+0.8752 / 0.9086. Only TLC (0.999 → 0.976), LK (0.954 → 0.848) and DDC (−0.001) change; scenes scored 0 3.7% → 6.0%.
+v1 PDMS = v1 comfort column (no filter in v1).
 
 | navhard (best: RL-3 β 0.005 + control scorer, shortlist k 256) | stage one | stage two | combined |
 |---|---|---|---|
@@ -351,7 +362,8 @@ Jobs: human 15000303 (on) / 15001861 (off); best navtest 15001862 (off); best na
 
 19. Published navtest v2 numbers are filter-off: the human scores 0.9032 here, the value the papers report (90.3; e.g.
     ZTRS). The filter waives mostly lane keeping (human LK 0.874 unfiltered) and traffic lights. Paper-comparable navtest
-    v2 for our best model is **0.864** (filter on 0.898); for comparison (filter-off convention, camera only): DriveSuprim
+    v2 for our best model is **0.864** (filter on 0.898); for the final model (mixture + EC rule) **0.873** (seed 0;
+    0.873 ± 0.002 over the four pipeline runs; filter on 0.906); for comparison (filter-off convention, camera only): DriveSuprim
     ViT-L 87.1, ZTRS ViT-L 86.2 / V2-99 85.3, Hydra-MDP++ ViT-L 85.6 (ZTRS paper, Table 3).
 20. v1 PDMS is unaffected by the filter (the human never fails NC / DAC / TTC). Our v1 uses v2 history comfort (human
     0.981) instead of v1 comfort (0.999), so our v1 is slightly conservative: the human gets 0.944 here vs the
