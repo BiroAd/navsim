@@ -1310,14 +1310,31 @@ Per pipeline run (seed 0 = rl3_b0.005_ep01, the run every earlier section used):
 | navtest v2 EC rule, argmax base n 16 / n 64 | 0.9012 / 0.9027 | 0.9000 / 0.9007 | 0.8996 / 0.9004 | 0.9025 / 0.9042 |
 | navtest v2 EC rule, shortlist base n 16 / n 64 | 0.8925 / 0.8941 | 0.8912 / 0.8927 | 0.8928 / 0.8952 | 0.8928 / 0.8944 |
 | navtest v2 EC rule, mixture base n 16 / n 64 | 0.9041 / 0.9062 | 0.9034 / 0.9050 | 0.9039 / 0.9056 | 0.9064 / 0.9086 |
+| navtest v2 score_heads (start model's heads: p3_aux ep 5 / s1 ep 6 / s2 ep 5 / s3 ep 6) | 0.8122 | 0.8086 | 0.8125 | 0.8133 |
+| navtest v2 EC rule, heads base n 64 (EC) | 0.8481 (0.600) | 0.8423 (0.577) | 0.8473 (0.577) | 0.8491 (0.601) |
 | navtest v1 argmax | 0.9143 | 0.9137 | 0.9136 | 0.9169 |
 | navtest v1 shortlist_v1 k 256 | 0.9110 | 0.9102 | 0.9102 | 0.9101 |
 | navtest v1 mixture_v1 λ 10 | 0.9178 | 0.9180 | 0.9183 | 0.9190 |
+| navtest v1 EC rule, argmax / shortlist / mixture base n 64 | 0.9123 / 0.9025 / 0.9151 | 0.9107 / 0.9018 / 0.9141 | 0.9102 / 0.9042 / 0.9151 | 0.9139 / 0.9035 / 0.9172 |
 | navhard argmax | 0.365 | 0.373 | 0.367 | 0.353 |
 | navhard shortlist k 256 (stage one / two) | 0.412 (0.764 / 0.533) | 0.400 (0.765 / 0.515) | 0.410 (0.766 / 0.527) | 0.400 (0.758 / 0.520) |
 | navhard EC rule, argmax base n 16 / n 64 | 0.391 / 0.393 | 0.394 / 0.397 | 0.391 / 0.394 | 0.393 / 0.396 |
 | navhard EC rule, shortlist base n 16 / n 64 | 0.434 / 0.434 | 0.419 / 0.427 | 0.436 / 0.444 | 0.426 / 0.434 |
 | navhard EC rule, mixture base n 16 / n 64 | 0.417 / 0.422 | 0.407 / 0.413 | 0.414 / 0.421 | 0.417 / 0.421 |
+| navhard score_heads (start model's heads) | 0.363 | 0.354 | 0.361 | 0.363 |
+| navhard EC rule, heads base n 64 (stage one / two) | 0.399 (0.733 / 0.531) | 0.385 (0.725 / 0.513) | 0.386 (0.718 / 0.521) | 0.390 (0.734 / 0.527) |
+
+Rows added 2026-11-29 (jobs in [experiments.md](experiments.md), "Final-model evaluations"):
+- **EC rule on the heads base** (`ec_aware_selection.py --bases heads`: candidates ranked by the start model's
+  predicted total, first entry = the `score_heads` choice). The policy plays no part, so the plain row is the start
+  model's own `score_heads` run (`p3_aux*`, the heads that p3_aux_policy froze). Mean over the four runs: navtest
+  0.8117 ± 0.0021 → 0.8467 ± 0.0030 (EC 0.227 → 0.589), navhard 0.360 ± 0.004 → 0.390 ± 0.006 (EC 0.14 / 0.17 →
+  0.41 / 0.41 per stage). The EC rule adds +0.035 / +0.030, but the heads base stays far below the policy-based rules
+  (navtest mixture + EC 0.906, navhard shortlist + EC 0.435): the heads' choice changes from frame to frame (EC
+  0.23), so even 64 candidates leave 41% of the navtest pairs failing EC, against 8% for the mixture base.
+- **v1 PDMS (v1 comfort) of the EC rules** (`v1_pdms_official_comfort.py --from-run-config`): mean 0.9118 ± 0.0017
+  (argmax base), 0.9030 ± 0.0011 (shortlist), 0.9154 ± 0.0013 (mixture). v1 has no EC term, so the rule cannot gain
+  there: mixture + EC is 0.003 below mixture_v1 (0.9183), whose total uses the v1 formula.
 
 RL-3 gain over each run's own start model (start = official stage 3 numbers of finding 62, same rule):
 
@@ -2495,6 +2512,60 @@ if stage one were perfect: 0.534 (= stage two).
     saw in training (navtrain only); LK failing in half of them suggests it does not steer back to the lane centre.
 26. Reaching ZTRS (48.1 on the leaderboard, ~+0.06 combined) needs e.g. EC at ~0.8 in both stages, or about a third of
     the stage-two multiplier failures removed; DrivoR (54.5, ~+0.13) needs both.
+
+### Headroom of the final model (2026-11-29)
+
+The same analysis for the final model, RL-3 β = 0.005 epoch 1 with its own sub-score heads (start model's heads,
+`own`) and the consistency rule. Filter on. Outputs: `exp/headroom/logs/navtest_rl3_b0.005_ep01_ecseq_mix10.txt`
+(login node, seconds) and `exp/headroom/logs/navhard_rl3_b0.005_ec_short256_4runs.txt` (CPU job 15520689, 1:46).
+Both checks passed: navtest recomputed EPDMS = the CSV score column; navhard rebuilt combined / stage one / stage two =
+the CSV summary rows for all four runs (exact). The navhard replay wrote `<run>/stage_two_weights.csv` into each run.
+
+navtest, mixture λ 10 + consistency (`rl3_b0.005_ep01_own_ecseq_mix10_n64`, seed 0 only), EPDMS 0.9062 (lost 0.0938),
+scenes scored 0: 3.8%:
+
+| Metric | mean | failing scenes | + if perfect | + at human level |
+|---|---|---|---|---|
+| NC | 0.982 | 1.8% | +0.012 | +0.012 |
+| DAC | 0.982 | 1.8% | +0.015 | +0.015 |
+| DDC | 0.994 | 1.0% | +0.005 | +0.004 |
+| TLC | 0.999 | 0.1% | +0.001 | +0.001 |
+| EP | 0.887 | 58.3% (partial) | +0.034 | +0.009 |
+| TTC | 0.976 | 2.4% | +0.002 | +0.002 |
+| LK | 0.954 | 4.6% | +0.005 | +0.005 |
+| HC | 0.983 | 1.7% | +0.002 | +0.000 |
+| EC | 0.916 | 8.4% | +0.008 | +0.002 |
+| all multipliers | | | +0.033 | |
+| all weighted | | | +0.052 | |
+
+navhard, shortlist k = 256 + consistency (`<run>_own_ec_short256_n64`), mean over the four runs (seed 0, pipe s1–s3;
+SD over runs ≤ 0.006 for every gain). Combined 0.435 ± 0.007, stage one 0.786, stage two 0.546; scenes scored 0
+(unweighted): stage one 10.0%, stage two 29.6%:
+
+| Metric | stage one: mean / failing | stage two: mean / failing | + combined if perfect in both stages | stage one only | stage two only |
+|---|---|---|---|---|---|
+| NC | 0.952 / 4.9% | 0.862 / 11.9% | +0.073 | +0.013 | +0.054 |
+| DAC | 0.946 / 5.5% | 0.863 / 15.1% | **+0.097** | +0.023 | **+0.069** |
+| DDC | 0.996 / 0.8% | 0.923 / 15.3% | +0.037 | +0.001 | +0.035 |
+| TLC | 0.999 / 0.2% | 0.984 / 1.2% | +0.007 | +0.000 | +0.006 |
+| EP | 0.762 / 70.7% (partial) | 0.756 / 60.3% (partial) | **+0.100** | +0.041 | +0.053 |
+| TTC | 0.948 / 5.2% | 0.845 / 13.6% | +0.005 | +0.001 | +0.004 |
+| LK | 0.941 / 5.9% | 0.543 / 49.0% | +0.030 | +0.004 | +0.026 |
+| HC | 0.966 / 3.4% | 0.959 / 5.3% | +0.005 | +0.002 | +0.002 |
+| EC | 0.769 / 23.1% | 0.783 / 26.2% | +0.028 | +0.016 | +0.012 |
+| all multipliers | | | +0.248 | | |
+| all weighted | | | +0.176 | | |
+
+Combined if stage two were perfect: 0.786 (= stage one); if stage one were perfect: 0.546 (= stage two).
+
+27. **The consistency rule removes most of the EC loss.** navtest EC 0.815 → 0.916 and its headroom +0.018 → +0.008
+    (+0.002 at human level) against the best v2 run above; navhard EC 0.52 / 0.60 → 0.77 / 0.78 per stage, headroom
+    +0.059 → +0.028. What is left on navtest is the 3.8% of scenes scored 0 (NC / DAC failures, +0.012 / +0.015 at
+    human level) and EP beyond the human's progress.
+28. **On navhard the loss is still stage two's multipliers**: DAC +0.069, NC +0.054, DDC +0.035 from stage two
+    alone, 29.6% of the synthetic scenes scored 0 (unchanged from the earlier best run, 29.9%). EP gains about as much as
+    DAC (+0.100 vs +0.097, both stages). A perfect stage two would raise the combined score to 0.786 (+0.35), a
+    perfect stage one only to 0.546 (+0.11): the stages are multiplied, so the weaker stage two caps the result.
 
 ### Checks (all passed)
 

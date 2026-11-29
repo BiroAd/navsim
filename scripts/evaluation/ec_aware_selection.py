@@ -5,7 +5,8 @@ run_pdm_score_one_stage.py pairs them; navhard_two_stage: the (now, previous) pa
 reactive_all_mapping), the previous plan is the base rule's choice at the previous frame (no EC there; an agent can
 recompute it from the past frames of its own input). At the current frame the candidates are ranked by the policy
 (top-N of the policy, or the top-N by policy inside the scorer's shortlist, or, with --bases mixture, the top-N by
-the mixture objective log p + lambda * log predicted total); the first candidate whose two-frame
+the mixture objective log p + lambda * log predicted total, or, with --bases heads, the top-N by predicted total
+alone, whose first entry is the score_heads choice); the first candidate whose two-frame
 extended comfort against the previous plan passes is chosen, and the base choice is kept when none passes. EC is
 computed exactly as the official scorer does: both plans simulated by PDMSimulator from their own logged ego states,
 then SceneAggregator._compute_two_frame_comfort's overlap and ego_is_two_frame_extended_comfort.
@@ -48,14 +49,14 @@ def logits(pred, key, rows):
 
 
 def rankings(policy, scores, shortlist_size: int, n_max: int, chunk: int = 256, mixture_lambda: float = 10.0):
-    """Per token: policy top-n_max (argmax base), the top-n_max by policy inside the scorer's shortlist, and the
+    """Per token: policy top-n_max (argmax base), the top-n_max by policy inside the scorer's shortlist, the
     top-n_max by the mixture objective log p + mixture_lambda * log total (select_trajectory's "mixture"; first entry =
-    its choice)."""
+    its choice), and the top-n_max by predicted total (select_trajectory's "score_heads"; first entry = its choice)."""
     from navsim.agents.vision_llm_lora.vision_llm_lora_loss import aggregate_pdm_scores
 
     n = len(policy["row"])
     top_policy, top_short = np.zeros((n, n_max), np.int64), np.zeros((n, n_max), np.int64)
-    top_mix = np.zeros((n, n_max), np.int64)
+    top_mix, top_heads = np.zeros((n, n_max), np.int64), np.zeros((n, n_max), np.int64)
     srow = [scores["row"][t] for t in sorted(policy["row"], key=policy["row"].get)] if scores else None
     for s in range(0, n, chunk):
         rows = np.arange(s, min(s + chunk, n))
@@ -69,7 +70,9 @@ def rankings(policy, scores, shortlist_size: int, n_max: int, chunk: int = 256, 
             top_short[rows] = short.gather(1, order)[:, :n_max].numpy()
             mix = log_p + mixture_lambda * total.clamp_min(1e-6).log()
             top_mix[rows] = torch.sort(mix, dim=-1, descending=True, stable=True).indices[:, :n_max].numpy()
-    return top_policy, top_short, top_mix
+            # ties: the lowest index first, as total.argmax picks it
+            top_heads[rows] = torch.sort(total, dim=-1, descending=True, stable=True).indices[:, :n_max].numpy()
+    return top_policy, top_short, top_mix, top_heads
 
 
 def pairs_for(split: str, tokens: list, cache_paths: dict, root: Path):
@@ -235,7 +238,7 @@ def main():
     p.add_argument("--previous", choices=["base", "chosen"], default="base",
                    help="previous plan: the base choice at t - 0.5 s, or (navtest) the choice actually made there, "
                         "processing each log in time order (folders <name>_ecseq_<base>_n<N>)")
-    p.add_argument("--bases", nargs="+", choices=["argmax", "shortlist", "mixture"], default=["argmax", "shortlist"],
+    p.add_argument("--bases", nargs="+", choices=["argmax", "shortlist", "mixture", "heads"], default=["argmax", "shortlist"],
                    help="base rules (shortlist and mixture need --scores; default argmax + shortlist as before); "
                         "folders ..._<argmax|short<k>|mix<lambda>>_n<N>")
     p.add_argument("--mixture-lambda", type=float, default=10.0)
@@ -250,9 +253,9 @@ def main():
     tokens = sorted(policy["row"], key=policy["row"].get)
     codebook = policy["codebook"].float().numpy()
     n_max = max(args.candidates)
-    if scores is None and "mixture" in args.bases:
-        raise SystemExit("--bases mixture needs --scores")
-    top_policy, top_short, top_mix = rankings(policy, scores, args.shortlist_size, n_max,
+    if scores is None and ("mixture" in args.bases or "heads" in args.bases):
+        raise SystemExit("--bases mixture / heads need --scores")
+    top_policy, top_short, top_mix, top_heads = rankings(policy, scores, args.shortlist_size, n_max,
                                               mixture_lambda=args.mixture_lambda)
     argmax_traj = np.array(policy["arrays"]["trajectory"])
     assert np.allclose(argmax_traj, codebook[top_policy[:, 0]], atol=1e-4), "trajectory.npy is not the argmax entry"
@@ -263,6 +266,8 @@ def main():
         bases["short%d" % args.shortlist_size] = top_short
     if "mixture" in args.bases:
         bases["mix%g" % args.mixture_lambda] = top_mix
+    if "heads" in args.bases:
+        bases["heads"] = top_heads
     row = policy["row"]
 
     cache_paths = {t: str(pth) for t, pth in MetricCacheLoader(Path(args.metric_cache)).metric_cache_paths.items()}
