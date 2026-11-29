@@ -530,6 +530,24 @@ Findings:
     β ≈ β · σ_group and amplifies noise between nearly equal entries (theoretical.md §5). For the sampled variant in
     stage 2 (reactive rewards), use Dr. GRPO.
 
+## RL-3 final model: ADE/FDE on val (jobs 15520706–09, 2026-11-29, `checkpoint_eval/summary_rl3_b0.005*.csv`)
+
+RL-3 β = 0.005 epoch 1, seed 0 and the whole-pipeline replicates s1–s3, full val (18,179 scenes), argmax output,
+`TRAIN_LOG_STRIDE=0`. First run of this script on RL-3 checkpoints; smoke test 15520686 (`--max-scenes 64`,
+`checkpoint_eval_smoke/`) loaded every trainable parameter. 16 min per run on one GPU, peak 22.5 GB. Start model = the
+RL run's start checkpoint (rows from `summary_p3_aux_policy*.csv`).
+
+| Run | ADE | FDE | sel_score | entropy | start model | start ADE / FDE / sel_score / entropy |
+|---|---|---|---|---|---|---|
+| seed 0 | 1.289 | 2.989 | 0.855 | 3.08 | p3_aux_policy ep 3 | 0.843 / 1.940 / 0.789 / 4.84 |
+| pipe s1 | 1.186 | 2.754 | 0.856 | 3.16 | p3_aux_policy_s1 ep 1 | 0.887 / 2.023 / 0.788 / 4.94 |
+| pipe s2 | 1.187 | 2.743 | 0.858 | 3.06 | p3_aux_policy_s2 ep 2 | 0.852 / 1.950 / 0.788 / 4.88 |
+| pipe s3 | 1.186 | 2.759 | 0.857 | 3.10 | p3_aux_policy_s3 ep 2 | 0.857 / 1.959 / 0.790 / 4.90 |
+| mean | 1.212 ± 0.051 | 2.811 ± 0.119 | 0.857 | 3.10 | | 0.860 / 1.968 / 0.789 / 4.89 |
+
+49. **RL-3 trades imitation for score**: ADE +0.35 m, FDE +0.84 m, proxy score of the chosen entry +0.068, entropy
+    −1.8 nats. Seed 0 drifts further from the human (ADE 1.29 vs 1.19 in all three pipe runs) at the same proxy score.
+
 ## Train vs val for every evaluated checkpoint
 
 Proxy score of the argmax entry and ADE/FDE (m) on val and on the train subset (every 20th train log), all in eval mode.
