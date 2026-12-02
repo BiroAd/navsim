@@ -1328,6 +1328,8 @@ Per pipeline run (seed 0 = rl3_b0.005_ep01, the run every earlier section used):
 | navtest v1 shortlist_v1 k 256 | 0.9110 | 0.9102 | 0.9102 | 0.9101 |
 | navtest v1 mixture_v1 λ 10 | 0.9178 | 0.9180 | 0.9183 | 0.9190 |
 | navtest v1 EC rule, argmax / shortlist / mixture base n 64 | 0.9123 / 0.9025 / 0.9151 | 0.9107 / 0.9018 / 0.9141 | 0.9102 / 0.9042 / 0.9151 | 0.9139 / 0.9035 / 0.9172 |
+| navtest v1 score_heads_v1 (start model's heads; v1 comfort) | 0.8792 (0.915) | 0.8784 (0.911) | 0.8785 (0.912) | 0.8799 (0.909) |
+| navtest v1 EC rule, heads base n 64 (v1 comfort) | 0.8724 (0.901) | 0.8678 (0.894) | 0.8724 (0.893) | 0.8722 (0.894) |
 | navhard argmax | 0.365 | 0.373 | 0.367 | 0.353 |
 | navhard shortlist k 256 (stage one / two) | 0.412 (0.764 / 0.533) | 0.400 (0.765 / 0.515) | 0.410 (0.766 / 0.527) | 0.400 (0.758 / 0.520) |
 | navhard EC rule, argmax base n 16 / n 64 | 0.391 / 0.393 | 0.394 / 0.397 | 0.391 / 0.394 | 0.393 / 0.396 |
@@ -1347,6 +1349,11 @@ Rows added 2026-11-29 (jobs in [experiments.md](experiments.md), "Final-model ev
 - **v1 PDMS (v1 comfort) of the EC rules** (`v1_pdms_official_comfort.py --from-run-config`): mean 0.9118 ± 0.0017
   (argmax base), 0.9030 ± 0.0011 (shortlist), 0.9154 ± 0.0013 (mixture). v1 has no EC term, so the rule cannot gain
   there: mixture + EC is 0.003 below mixture_v1 (0.9183), whose total uses the v1 formula.
+- **v1 PDMS of the EC rule on the heads base** (added 2026-12-03, same script on the `<run>_own_ecseq_heads_n64`
+  CSVs): 0.8712 ± 0.0023 (v1 comfort 0.895), 0.008 below the plain `score_heads_v1` runs of the start models
+  (0.8790 ± 0.0007, v1 comfort 0.912), whose total uses the v1 formula. Same pattern as the mixture base, larger gap:
+  the EC filter moves 27–28% of the choices away from the heads' first choice (ranked by the v2 total, not v1) and
+  lowers EP (0.845 vs 0.875) and v1 comfort.
 
 RL-3 gain over each run's own start model (start = official stage 3 numbers of finding 62, same rule):
 
