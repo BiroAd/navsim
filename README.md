@@ -42,6 +42,7 @@ the human filter off); navhard two-stage EPDMS 0.435 with the shortlist variant 
 [docs/final_evaluation.md](docs/final_evaluation.md), [docs/experiments.md](docs/experiments.md).
 How to rebuild the model from scratch (environment, caches, the four training stages with every flag, evaluation,
 figures and GIFs; plain and SLURM commands): [docs/vision_llm_lora_reproduce.md](docs/vision_llm_lora_reproduce.md).
+Trained weights (final policy and its scorer): [huggingface.co/BiroAd/trajectory-aware-vlm](https://huggingface.co/BiroAd/trajectory-aware-vlm).
 
 <p align="center">
   <img src="assets/readme/left_turn.gif" width="49%"> <img src="assets/readme/busy_traffic.gif" width="49%">

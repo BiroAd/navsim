@@ -16,6 +16,12 @@ Final model: RL-3 β = 0.005, epoch 1 (`rl3_b0.005_ep01`). Its sub-scores come f
 | navtest, NAVSIM v1 PDMS (v1 comfort) | mixture_v1 λ 10 | 0.918 |
 | navhard two-stage EPDMS | shortlist k 256 + consistency rule n 64 | 0.434 (0.435 ± 0.007 over 4 pipeline runs) |
 
+The trained weights are on Hugging Face: [BiroAd/trajectory-aware-vlm](https://huggingface.co/BiroAd/trajectory-aware-vlm).
+It holds `final_policy/stage4_rl_policy.ckpt` and `scorer/stage3_scorer.ckpt`, each with its `code/hydra/overrides.yaml`.
+To evaluate without training, download them and go straight to section 7, using `--run-dir <download>/final_policy
+--checkpoint stage4_rl_policy.ckpt` and `--run-dir <download>/scorer --checkpoint stage3_scorer.ckpt`. On 64 navtest
+scenes, the downloaded weights reproduce the thesis predictions bit for bit.
+
 Results and the reasoning behind each choice: [final_evaluation.md](final_evaluation.md) and
 [experiments.md](experiments.md). Known issues: [vision_llm_lora_findings.md](vision_llm_lora_findings.md).
 
