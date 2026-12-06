@@ -121,7 +121,7 @@ E=$NAVSIM_EXP_ROOT                                   # shorthand used below
 **Base model.** Download Qwen/Qwen3.5-4B once (about 9 GB):
 
 ```bash
-huggingface-cli download Qwen/Qwen3.5-4B
+hf download Qwen/Qwen3.5-4B          # older huggingface_hub: huggingface-cli download Qwen/Qwen3.5-4B
 ```
 
 The scripts set `HF_HUB_OFFLINE=1` and load the model from `HF_HOME`.
