@@ -2,9 +2,10 @@
 plot_stage_scores.py: rl3_b0.005 and rl3_b0.005_pipe_s1-3, each from its own stage 2 / stage 3 seed and scored with
 its own start model's heads): x = navtest v2 EPDMS, y = navhard EPDMS, one point per rule (mean over the 4 runs) with
 error bars = SD over the runs. "Score heads" = the 4 runs' scorers alone (stage 2 heads selection, p3_aux ep 5 and
-p3_aux_s1-3) and "Score heads + consistency" = the consistency rule on that base (ec_aware_selection.py --bases heads):
-far left of the others (navtest 0.81 and 0.85), so the x-axis starts at X0 and both are arrows at the left edge with
-their values. Colours as in the trajectory figures. Latest timestamped CSV per output folder.
+p3_aux_s1-3); "+ consistency" = the consistency rule (ec_aware_selection.py) on each base. The score-heads rules lie
+far left (navtest 0.81-0.85), so the x-axis is broken: a narrow left panel for them and the main panel for the rest,
+each with its own x-scale, one shared y-axis. A thin grey line joins each base rule to its consistency version.
+Colours as in the trajectory figures. Latest timestamped CSV per output folder.
   python scripts/visualization/plot_rule_scatter.py --out <png>
 """
 import argparse
@@ -22,20 +23,24 @@ import pandas as pd  # noqa: E402
 
 E = Path(os.environ["NAVSIM_EXP_ROOT"])
 SEEDS = ["rl3_b0.005_ep01"] + [f"rl3_b0.005_pipe_s{s}_ep01" for s in (1, 2, 3)]
-RULES = [  # label, navtest suffix, navhard suffix, colour (plot_qualitative STYLE)
-    ("Policy (argmax)", "argmax", "argmax", "#1f77b4"),
-    ("Shortlist (k = 256)", "shortlist_k256", "shortlist_k256", "#2ca02c"),
-    ("Mixture (λ = 10)", "mixture_lam10", "mixture_lam10", "#9467bd"),
-    ("Mixture + consistency", "own_ecseq_mix10_n64_argmax", "own_ec_mix10_n64_argmax", "#d62728"),
-    ("Shortlist + consistency", "own_ecseq_short256_n64_argmax", "own_ec_short256_n64_argmax", "#006d2c"),
-]
-X0 = 0.875  # x-axis start: the per-frame and consistency rules lie at 0.88-0.91
-OFF_AXIS = [  # label, navtest folders, navhard folders, colour: drawn as arrows at the left edge
-    ("Score heads", [f"{h}_score_heads" for h in ["p3_aux_ep05", "p3_aux_s1_ep06", "p3_aux_s2_ep05", "p3_aux_s3_ep06"]],
-     [f"{h}_score_heads" for h in ["p3_aux_ep05", "p3_aux_s1_ep06", "p3_aux_s2_ep05", "p3_aux_s3_ep06"]], "#ff7f0e"),
-    ("Score heads + consistency", [f"{s}_own_ecseq_heads_n64_argmax" for s in SEEDS],
+HEADS = ["p3_aux_ep05", "p3_aux_s1_ep06", "p3_aux_s2_ep05", "p3_aux_s3_ep06"]
+RULES = [  # key, label, navtest folders, navhard folders, colour (plot_qualitative STYLE); legend order as the tables
+    ("argmax", "Policy (argmax)", [f"{s}_argmax" for s in SEEDS], [f"{s}_argmax" for s in SEEDS], "#1f77b4"),
+    ("heads", "Score heads", [f"{h}_score_heads" for h in HEADS], [f"{h}_score_heads" for h in HEADS], "#ff7f0e"),
+    ("short", "Shortlist (k = 256)", [f"{s}_shortlist_k256" for s in SEEDS], [f"{s}_shortlist_k256" for s in SEEDS],
+     "#2ca02c"),
+    ("mix", "Mixture (λ = 10)", [f"{s}_mixture_lam10" for s in SEEDS], [f"{s}_mixture_lam10" for s in SEEDS], "#9467bd"),
+    ("argmax_ec", "Policy + consistency", [f"{s}_own_ecseq_argmax_n64_argmax" for s in SEEDS],
+     [f"{s}_own_ec_argmax_n64_argmax" for s in SEEDS], "#17becf"),
+    ("heads_ec", "Score heads + consistency", [f"{s}_own_ecseq_heads_n64_argmax" for s in SEEDS],
      [f"{s}_own_ec_heads_n64_argmax" for s in SEEDS], "#a6540a"),
+    ("short_ec", "Shortlist + consistency", [f"{s}_own_ecseq_short256_n64_argmax" for s in SEEDS],
+     [f"{s}_own_ec_short256_n64_argmax" for s in SEEDS], "#006d2c"),
+    ("mix_ec", "Mixture + consistency", [f"{s}_own_ecseq_mix10_n64_argmax" for s in SEEDS],
+     [f"{s}_own_ec_mix10_n64_argmax" for s in SEEDS], "#d62728"),
 ]
+LEFT = ("heads", "heads_ec")  # drawn in the narrow left panel
+GREY = "#52514e"
 
 
 def latest(folder):
@@ -63,46 +68,54 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
     plt.rcParams.update({"font.size": 8})
-    fig, ax = plt.subplots(figsize=(4.6, 3.8))
-    xs = []
-    for lab, st, sh, col in RULES:
-        x = np.array([navtest(f"{s}_{st}") for s in SEEDS])
-        y = np.array([navhard(f"{s}_{sh}") for s in SEEDS])
-        if np.isnan(y).any() or np.isnan(x).any():
-            print(f"{lab}: missing values {x} {y}")
-        ax.errorbar(np.nanmean(x), np.nanmean(y), xerr=np.nanstd(x, ddof=1), yerr=np.nanstd(y, ddof=1), color=col,
-                    marker="o", markersize=4.5, capsize=2, elinewidth=0.9, markeredgecolor="white", markeredgewidth=0.6,
-                    label=lab)
-        xs.append(np.nanmean(x) + np.nanstd(x, ddof=1))
-        print(f"{lab}: navtest {np.nanmean(x):.4f} ± {np.nanstd(x, ddof=1):.4f}, navhard {np.nanmean(y):.4f} ± "
-              f"{np.nanstd(y, ddof=1):.4f} (n {np.sum(~np.isnan(y))})")
-    ax.set_xlim(X0, max(xs) + 0.004)
-    tr = ax.get_yaxis_transform()  # x in axes coordinates, y in data
-    lows = []
-    for lab, nt, nh, col in OFF_AXIS:
-        hxs, hys = np.array([navtest(f) for f in nt]), np.array([navhard(f) for f in nh])
-        hx, hy = hxs.mean(), hys.mean()
-        assert hx < X0, f"{lab} is drawn as an off-axis arrow"
-        ax.annotate("", xy=(0.0, hy), xytext=(0.10, hy), xycoords=tr, textcoords=tr,
-                    arrowprops=dict(arrowstyle="-|>", color=col, linewidth=1.2, mutation_scale=8))
-        up = lab == "Score heads"  # label above its arrow; heads + consistency below (the shortlist point is above)
-        ax.text(0.015, hy + (0.0015 if up else -0.0015), f"{lab}, off axis\nnavtest {hx:.3f} ± {hxs.std(ddof=1):.3f}\n"
-                f"navhard {hy:.3f} ± {hys.std(ddof=1):.3f}", transform=tr, va="bottom" if up else "top", fontsize=6.5,
-                color="#0b0b0b")
-        lows.append(hy - hys.std(ddof=1))
-        print(f"{lab}: navtest {hx:.4f} ± {hxs.std(ddof=1):.4f}, navhard {hy:.4f} ± {hys.std(ddof=1):.4f}")
-    ax.set_ylim(min(min(lows), ax.get_ylim()[0]) - 0.003, ax.get_ylim()[1])
-    h, l = ax.get_legend_handles_labels()  # a legend below the plot, not point labels: labels would cross the bars
-    fig.legend(h, l, loc="lower center", ncol=3, fontsize=6.8, frameon=False, handletextpad=0.4, columnspacing=1.0,
-               bbox_to_anchor=(0.5, 0.0))
-    ax.set_xlabel("navtest v2 EPDMS", fontsize=8, color="#52514e")
-    ax.set_ylabel("navhard EPDMS", fontsize=8, color="#52514e")
-    ax.grid(True, color="#e6e5e1", linewidth=0.6)
-    ax.set_axisbelow(True)
-    for s in ("top", "right"):
-        ax.spines[s].set_visible(False)
-    ax.tick_params(colors="#52514e", labelsize=7)
-    fig.tight_layout(rect=(0, 0.11, 1, 1))
+    pts = {}
+    for key, lab, nt, nh, col in RULES:
+        x, y = np.array([navtest(f) for f in nt]), np.array([navhard(f) for f in nh])
+        assert not (np.isnan(x).any() or np.isnan(y).any()), f"{lab}: missing values {x} {y}"
+        pts[key] = (x.mean(), y.mean(), x.std(ddof=1), y.std(ddof=1))
+        print(f"{lab}: navtest {x.mean():.4f} ± {x.std(ddof=1):.4f}, navhard {y.mean():.4f} ± {y.std(ddof=1):.4f}")
+    fig, (axl, axr) = plt.subplots(1, 2, sharey=True, figsize=(4.6, 3.9), gridspec_kw=dict(width_ratios=[1, 3.2],
+                                                                                           wspace=0.06))
+    for ax, keys in ((axl, LEFT), (axr, [r[0] for r in RULES if r[0] not in LEFT])):
+        for base in [k for k in keys if not k.endswith("_ec")]:  # base rule -> its consistency version
+            if base + "_ec" in keys:
+                ax.plot([pts[base][0], pts[base + "_ec"][0]], [pts[base][1], pts[base + "_ec"][1]], color="#c9c8c3",
+                        linewidth=0.8, zorder=1)
+        for key, lab, _, _, col in RULES:
+            if key in keys:
+                x, y, sx, sy = pts[key]
+                ax.errorbar(x, y, xerr=sx, yerr=sy, color=col, marker="o", markersize=4.5, capsize=2, elinewidth=0.9,
+                            markeredgecolor="white", markeredgewidth=0.6, label=lab, zorder=3)
+        ax.grid(True, color="#e6e5e1", linewidth=0.6)
+        ax.set_axisbelow(True)
+        ax.tick_params(colors=GREY, labelsize=7)
+        ax.spines["top"].set_visible(False)
+    lo = min(pts[k][0] - pts[k][2] for k in LEFT)
+    hi = max(pts[k][0] + pts[k][2] for k in LEFT)
+    axl.set_xlim(lo - 0.006, hi + 0.006)
+    axl.set_xticks([t for t in (0.81, 0.83, 0.85) if lo - 0.006 < t < hi + 0.006])
+    rx = [pts[r[0]][0] + s * pts[r[0]][2] for r in RULES if r[0] not in LEFT for s in (-1, 1)]
+    axr.set_xlim(min(rx) - 0.004, max(rx) + 0.004)
+    # the break: the facing spines hidden, two short diagonals on each side of the gap (same angle in both panels)
+    axl.spines["right"].set_visible(False)
+    axr.spines["left"].set_visible(False)
+    axr.spines["right"].set_visible(False)
+    axr.tick_params(axis="y", left=False)
+    d = dict(marker=[(-1, -1.6), (1, 1.6)], markersize=7, linestyle="none", color=GREY, mec=GREY, mew=0.9, clip_on=False)
+    axl.plot([1, 1], [0, 1], transform=axl.transAxes, **d)
+    axr.plot([0, 0], [0, 1], transform=axr.transAxes, **d)
+    axl.set_ylabel("navhard EPDMS", fontsize=8, color=GREY)
+    fig.supxlabel("navtest v2 EPDMS", fontsize=8, color=GREY, y=0.205)
+    h, l = [], []
+    for a in (axl, axr):
+        hh, ll = a.get_legend_handles_labels()
+        h += hh
+        l += ll
+    order = [r[1] for r in RULES]  # legend in table order: the four bases, then their consistency versions
+    hl = sorted(zip(h, l), key=lambda t: order.index(t[1]))
+    fig.legend([t[0] for t in hl], [t[1] for t in hl], loc="lower center", ncol=2, fontsize=6.8, frameon=False,
+               handletextpad=0.4, columnspacing=1.2, bbox_to_anchor=(0.5, 0.0))
+    fig.subplots_adjust(left=0.12, right=0.98, top=0.98, bottom=0.30)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out, dpi=300)
     print(args.out)
