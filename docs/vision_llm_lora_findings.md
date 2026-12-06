@@ -7,7 +7,8 @@ Update an entry's status when you resolve it, and delete it once the fix is merg
 ## F1 `[CONFIRMED] [high]` navsim/planning/script/run_training.py:150 — WandB API key hardcoded
 `wandb.login(key="...")`. The key is in git history and pushed to GitHub.
 Fix: rotate the key, then read it from the `WANDB_API_KEY` environment variable instead.
-Status: open
+Status: code fixed 2026-12-06 (`wandb.login()` reads `WANDB_API_KEY`). The old key is still in the git history of
+the public fork, so it must be revoked and replaced on wandb.ai; a public thesis repo needs a fresh history.
 
 ## F2 `[CONFIRMED] [high]` navsim/agents/vision_llm_lora/vision_llm_lora_config.py:54,55,66 — LoRA disabled as committed
 `train_vision_encoder`, `train_language_model` and `enable_lora` are all `False`, and

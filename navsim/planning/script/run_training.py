@@ -173,7 +173,8 @@ def main(cfg: DictConfig) -> None:
     val_dataloader = DataLoader(val_data, **cfg.dataloader.params, shuffle=False)
     logger.info("Num validation samples: %d", len(val_data))
 
-    wandb.login(key="2a770f6c6584aca307b2a89041c365b370f63cf2")
+    # The API key is read from the WANDB_API_KEY environment variable (or a prior `wandb login`).
+    wandb.login()
     logger.info("Initializing WandB Logger")
     
     # Check if a wandb run ID is provided for resuming
