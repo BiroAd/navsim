@@ -2,6 +2,8 @@
 one drive, each frame showing the front-left / front / front-right cameras with the plan projected onto the road, and a
 bird's-eye view with the 64 candidates the consistency rule chooses from (the mixture's 64 best: log p + 10 log
 predicted score), the chosen plan (mixture + consistency rule n 64, the best navtest rule) and the logged human.
+The title gives the logged speed (the car follows the recorded drive; the model only plans) and how far the plan and
+the human get in 4 s.
 Model: RL-3 rl3_b0.005_ep01 with its start model's sub-score heads (p3_aux_policy_ep03); scores: the official per-scene
 navtest EPDMS of the chosen plans.
 
@@ -129,7 +131,7 @@ def main():
                 for k, t in [("p", plan), ("h", hum)] + [(f"c{j}", c) for j, c in enumerate(cands)]}
         lim = pq.bev_extent(allp, min_fwd=60.0, min_lat=22.5, margin=4.0, ratio=(0.375, 0.375))
         map_h = W * 0.98 * pq.map_ratio(lim)
-        rows = [pq.CAM_LABEL_H, cam_h, 0.30, map_h, 0.22]
+        rows = [pq.CAM_LABEL_H, cam_h, 0.46, map_h, 0.22]  # title: two lines
         frames = []
         with tempfile.TemporaryDirectory() as tmp:
             for i, (tok, (scene, plan, hum, cands)) in enumerate(zip(toks, data)):
@@ -145,8 +147,11 @@ def main():
                 row = score.loc[tok]
                 v = float(np.hypot(*fr.ego_status.ego_velocity[:2]))
                 cmd = pq.COMMANDS.get(int(np.argmax(fr.ego_status.driving_command)), "?")
+                # the car moves at the logged (human) speed; how fast the model wants to go is its plan's length
+                d_plan, d_hum = float(np.linalg.norm(plan[-1, :2])), float(np.linalg.norm(hum[-1, :2]))
                 ax.set_title(f"t = {i * 0.5:4.1f} s   ·   speed {v:4.1f} m/s   ·   command: {cmd}   ·   "
-                             f"EPDMS {pq.fmt_scores(row)}", fontsize=8.5, pad=4)
+                             f"EPDMS {pq.fmt_scores(row)}\n4 s ahead: plan {d_plan:4.1f} m, human {d_hum:4.1f} m",
+                             fontsize=8.5, pad=4, linespacing=1.4)
                 hs = [plt.Line2D([], [], color=pq.STYLE[FINAL][0], linewidth=2.0),
                       plt.Line2D([], [], color=CAND_COLOUR, linewidth=1.0, alpha=0.6),
                       plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)]

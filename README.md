@@ -31,13 +31,34 @@
   <img src="assets/navsim_cameras.gif" width="800">
 </p>
 
+## Vision-language planner (this fork) <a name="vlmplanner"></a>
+
+This fork adds `vision_llm_lora`, a planner built on Qwen3.5-4B with LoRA (`navsim/agents/vision_llm_lora/`). It scores
+all 16,384 trajectories of a fixed codebook with a policy head and eight sub-score heads that predict the EPDMS terms.
+Training has four stages: a frozen backbone, LoRA fine-tuning with auxiliary BEV losses, a policy head, and RL
+fine-tuning. The candidates are ranked by log p + 10 · log(predicted score), and a consistency rule picks the best of the
+64 top-ranked that agrees with the plan output 0.5 s earlier (two-frame comfort). navtest EPDMS 0.906 (0.873 with
+the human filter off); navhard two-stage EPDMS 0.435 with the shortlist variant of the rule. Results and experiments:
+[docs/final_evaluation.md](docs/final_evaluation.md), [docs/experiments.md](docs/experiments.md).
+
+<p align="center">
+  <img src="assets/readme/left_turn.gif" width="49%"> <img src="assets/readme/busy_traffic.gif" width="49%">
+  <img src="assets/readme/stop_and_go.gif" width="49%"> <img src="assets/readme/right_turn.gif" width="49%">
+</p>
+
+Consecutive navtest frames (0.5 s apart, real time) of four drives: the plan (red), the 64 candidates the consistency
+rule chooses from (purple) and the logged human (dashed). The car follows the recorded drive, so the speed shown is the
+human's; the title compares how far the plan and the human get in 4 s. The drives are success cases chosen by fixed
+rules (every plan scores ≥ 0.8; see `scripts/visualization/make_readme_gifs.py` and `assets/readme/index.md`).
+
 ## Table of Contents
 
 1. [Highlights](#highlight)
-2. [Getting started](#gettingstarted)
-3. [Changelog](#changelog)
-4. [License and citation](#licenseandcitation)
-5. [Other resources](#otherresources)
+2. [Vision-language planner (this fork)](#vlmplanner)
+3. [Getting started](#gettingstarted)
+4. [Changelog](#changelog)
+5. [License and citation](#licenseandcitation)
+6. [Other resources](#otherresources)
 
 ## Getting started <a name="gettingstarted"></a>
 
