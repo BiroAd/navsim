@@ -40,6 +40,8 @@ fine-tuning. The candidates are ranked by log p + 10 · log(predicted score), an
 64 top-ranked that agrees with the plan output 0.5 s earlier (two-frame comfort). navtest EPDMS 0.906 (0.873 with
 the human filter off); navhard two-stage EPDMS 0.435 with the shortlist variant of the rule. Results and experiments:
 [docs/final_evaluation.md](docs/final_evaluation.md), [docs/experiments.md](docs/experiments.md).
+How to rebuild the model from scratch (environment, caches, the four training stages with every flag, evaluation,
+figures and GIFs; plain and SLURM commands): [docs/vision_llm_lora_reproduce.md](docs/vision_llm_lora_reproduce.md).
 
 <p align="center">
   <img src="assets/readme/left_turn.gif" width="49%"> <img src="assets/readme/busy_traffic.gif" width="49%">
