@@ -2,11 +2,13 @@
 ground + bird's-eye view (map, agents, ego, candidates, trajectories), one PNG per scene, plus an index.md.
 
 Figures (--figure):
-  rules        one scene, several selection rules of one model (default: the RL-3 model rl3_b0.005_ep01 with its own
-               scorer p3_aux_policy_ep03): human, argmax, heads (score_heads), shortlist k 256, mixture lambda 10,
-               mixture + EC rule n 64 (sequential). BEV also shows the policy's top candidates (end points coloured by
-               probability) and the scorer's top-256 shortlist (grey end points).
-  consecutive  the plans at t - 0.5 s and at t for heads selection vs mixture + EC rule (EC compares the two).
+  rules        one scene, the selection rules of one model (default: the RL-3 model rl3_b0.005_ep01 with its own
+               scorer p3_aux_policy_ep03), one row of four maps in the column order of the tables: policy argmax,
+               score heads, shortlist k 256, mixture lambda 10. Each panel's last title line is the rule's consistency
+               (EC rule n 64, sequential) version: "same plan", or its score, and then its plan is drawn dash-dot.
+               The cameras show the human and the final rule (mixture + EC rule).
+  consecutive  the plans at t - 0.5 s and at t (EC compares the two), 2 x 4: the four base rules (same columns) above
+               their consistency versions; the human is drawn in every panel and summarised in the legend.
 Scenes are chosen by stated rules from the per-scene official scores (no hand picking); rules figure categories:
   shortlist_rescues, heads_choice_unsafe, all_rules_safe, beats_human, perfect_turns, best_rule_fails (definitions in
   CATEGORIES below and in rules/index.md)
@@ -71,9 +73,13 @@ STYLE = {  # label -> (colour, line style, width, z-order)
     "mixture λ10": ("#9467bd", "-", 2.0, 28),
     "mixture + EC n64": ("#d62728", "-", 2.6, 29),
     "argmax + EC n64": ("#17becf", "-", 2.2, 28),
+    "heads + EC n64": ("#a6540a", "-", 2.2, 28),
     "shortlist + EC n64": ("#006d2c", "-", 2.2, 28),
 }
-RULE5 = ["argmax", "heads", "shortlist k256", "mixture λ10", "mixture + EC n64", "shortlist + EC n64"]  # rules panels
+RULE5 = ["argmax", "heads", "shortlist k256", "mixture λ10", "mixture + EC n64", "shortlist + EC n64"]  # scene choice
+BASES = ["argmax", "heads", "shortlist k256", "mixture λ10"]  # column order of every rule figure (as the tables)
+WITH_EC = {"argmax": "argmax + EC n64", "heads": "heads + EC n64", "shortlist k256": "shortlist + EC n64",
+           "mixture λ10": "mixture + EC n64"}  # each base rule -> its consistency version
 
 
 # ----------------------------------------------------------------------------------------------- data
@@ -104,7 +110,8 @@ class Rules:
             E / "predictions" / scorer / "navtest")
         self.ec = load_predictions(E / "predictions" / ec_folder / "navtest")
         self.ec_more = {k: load_predictions(E / "predictions" / f"{model}_own_ecseq_{b}_n64" / "navtest")
-                        for k, b in [("argmax + EC n64", "argmax"), ("shortlist + EC n64", "short256")]}
+                        for k, b in [("argmax + EC n64", "argmax"), ("shortlist + EC n64", "short256"),
+                                     ("heads + EC n64", "heads")]}
         self.codebook = self.model["codebook"].float()
         # drawing: the original 40-step (10 Hz) codebook; its poses at 0.5, 1.0, ..., 4.0 s are the 8-step entries
         cb_dir = REPO / "navsim/agents/vision_llm_lora/codebook"
@@ -362,7 +369,7 @@ def box_polygons(boxes):
     return out
 
 
-def draw_collision(ax, snap, colour, avoid=None):
+def draw_collision(ax, snap, colour, avoid=None, label=True):
     """the ego (plan's colour) and the agent(s) it hits (dark), at NAVSIM's first at-fault collision, with its time
     (avoid: the annotation boxes drawn on the map; the label goes above or below the ego box, centred or shifted
     back or forward, wherever it overlaps least of them and of the agent hit; on a tie, centred and away from the
@@ -372,6 +379,8 @@ def draw_collision(ax, snap, colour, avoid=None):
         ax.fill(a[:, 0], a[:, 1], facecolor="none", edgecolor="#1a1a1a", linewidth=1.3, zorder=44)
     e = snap["ego"]
     ax.plot(e[:, 0], e[:, 1], color=colour, linewidth=1.4, zorder=45)
+    if not label:  # e.g. a second plan in the panel that collides at the same time: one time label only
+        return
     # time label above or below the ego outline (lateral = data y, up in the map)
     ey = e[:-1, 1].mean()
     side = np.sign(ey - np.mean([a[:-1, 1].mean() for a in snap["agents"]])) if snap["agents"] else 1.0
@@ -421,6 +430,42 @@ def fmt_scores(row):
     return f"{row['score']:.2f}" + (f" ({', '.join(bad)})" if bad else "")
 
 
+_MEASURE = {}
+
+
+def text_width(text, fontsize):
+    """printed width (in) of one line of text in the figures' font"""
+    if "r" not in _MEASURE:
+        fig = plt.figure(figsize=(1, 1))
+        _MEASURE.update(fig=fig, r=fig.canvas.get_renderer())
+    t = _MEASURE["fig"].text(0, 0, text, fontsize=fontsize)
+    w = t.get_window_extent(renderer=_MEASURE["r"]).width / _MEASURE["fig"].dpi
+    t.remove()
+    return w
+
+
+def score_lines(row, width, prefix="EPDMS ", fontsize=7.0):
+    """fmt_scores as title lines that fit in width inches: 'EPDMS 0.75 (HC 0, EC 0)' on one line if it fits, else the
+    sub-scores wrapped onto further lines"""
+    full = prefix + fmt_scores(row)
+    if text_width(full, fontsize) <= width:
+        return [full]
+    head, _, rest = full.partition(" (")
+    lines, cur = [head], "("
+    for item in rest.rstrip(")").split(", "):
+        nxt = cur + ("" if cur == "(" else ", ") + item
+        if cur != "(" and text_width(nxt + ")", fontsize) > width:
+            lines.append(cur + ",")
+            cur = item
+        else:
+            cur = nxt
+    return lines + [cur + ")"]
+
+
+def same_plan(a, b):
+    return np.abs(np.asarray(a, float) - np.asarray(b, float)).max() < 1e-3
+
+
 def scene_info(scene):
     f = scene.frames[scene.scene_metadata.num_history_frames - 1]
     cmd = COMMANDS.get(int(np.argmax(f.ego_status.driving_command)), "?")
@@ -429,9 +474,10 @@ def scene_info(scene):
 
 
 # ----------------------------------------------------------------------------------------------- figures
-SHORT = {"argmax": "Policy (argmax)", "heads": "Heads only", "shortlist k256": "Shortlist (k = 256)",
+SHORT = {"argmax": "Policy (argmax)", "heads": "Score heads", "shortlist k256": "Shortlist (k = 256)",
          "mixture λ10": "Mixture (λ = 10)", "mixture + EC n64": "Mixture + consistency",
-         "argmax + EC n64": "Policy + consistency", "shortlist + EC n64": "Shortlist + consistency"}
+         "argmax + EC n64": "Policy + consistency", "shortlist + EC n64": "Shortlist + consistency",
+         "heads + EC n64": "Score heads + consistency"}
 RULE_TITLES = {  # panel titles: what each rule does
     "argmax": "Policy only (argmax)\nmost likely trajectory",
     "heads": "Sub-score heads only\nbest predicted score",
@@ -565,7 +611,9 @@ def run_rules(args):
     names = {"argmax": f"{args.model}_argmax", "heads": f"{args.heads_eval}_score_heads",
              "shortlist k256": f"{args.model}_shortlist_k256", "mixture λ10": f"{args.model}_mixture_lam10",
              "mixture + EC n64": f"{args.model}_own_ecseq_mix10_n64_argmax",
-             "shortlist + EC n64": f"{args.model}_own_ecseq_short256_n64_argmax"}
+             "shortlist + EC n64": f"{args.model}_own_ecseq_short256_n64_argmax",
+             "argmax + EC n64": f"{args.model}_own_ecseq_argmax_n64_argmax",
+             "heads + EC n64": f"{args.model}_own_ecseq_heads_n64_argmax"}
     scores = {k: per_scene(v) for k, v in names.items()}
     human = per_scene(args.human_eval, suffix="")
     rng = np.random.default_rng(args.seed)
@@ -586,32 +634,52 @@ def run_rules(args):
             scene = loader.get_scene_from_token(tok)
             frame = scene.frames[scene.scene_metadata.num_history_frames - 1]
             tr, cand = rules(tok)
-            tr = {k: tr[k] for k in RULE5}
             hum = scene.get_future_trajectory().poses
-            snaps = {k: snap(tok, poses8(tr[k])) for k in RULE5 if scores[k].loc[tok, "no_at_fault_collisions"] == 0}
+            # one panel per base rule (BASES); its consistency version is drawn there (dash-dot, hollow end star) only
+            # where it chooses another plan, and its score is the title's last line either way
+            changed = {k: not same_plan(tr[k], tr[WITH_EC[k]]) for k in BASES}
+            drawn = BASES + [WITH_EC[k] for k in BASES if changed[k]]
+            snaps = {k: snap(tok, poses8(tr[k])) for k in drawn if scores[k].loc[tok, "no_at_fault_collisions"] == 0}
             for k, sn in snaps.items():  # NAVSIM's collision for every NC 0 plan (recomputed NC must match)
                 assert sn["nc"] == 0 and sn["t"] is not None, (tok, k, sn)
             geo = {f"_{k}{j}": g for k, sn in snaps.items() for j, g in enumerate([sn["ego"], *sn["agents"]])}
-            lim = bev_extent({"human": hum, **tr, **geo})  # the collision (ego, agent hit) stays inside the map
-            hs = [plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)] + \
+            # the collision (ego, agent hit) stays inside the map
+            lim = bev_extent({"human": hum, **{k: tr[k] for k in drawn}, **geo})
+            mw = 0.98 * PRINT_W / (4 + 3 * 0.04)
+            titles = {}
+            for k in BASES:
+                ec = scores[WITH_EC[k]].loc[tok]
+                ec_lines = ["+ consistency: same plan"] if not changed[k] else \
+                    score_lines(ec, mw - 0.04, prefix="+ consistency: EPDMS ")
+                titles[k] = [SHORT[k]] + score_lines(scores[k].loc[tok], mw - 0.04) + ec_lines
+            hs = [plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4),
+                  plt.Line2D([], [], color=STYLE["mixture + EC n64"][0], linewidth=1.8),
+                  plt.Line2D([], [], color="0.3", linestyle="-.", linewidth=1.2)] + \
                 map_legend_handles(future=False, footprint=bool(snaps))
-            labels = [f"human: EPDMS {fmt_scores(human.loc[tok])}"] + [h.get_label() for h in hs[1:]]
+            labels = [f"human: EPDMS {fmt_scores(human.loc[tok])}", "cameras: mixture + consistency",
+                      "+ consistency, if it changes the plan"] + [h.get_label() for h in hs[3:]]
             nleg = legend_nrows(hs, labels)
-            # inches: camera labels, cameras, title, maps, title, maps, gap, legend
-            mh = MAP_W * map_ratio(lim)
-            rows = [CAM_LABEL_H, CAM_H, 0.40, mh, 0.40, mh, 0.07, nleg * LEGEND_ROW_H]
+            # inches: camera labels, cameras, titles, maps (one row of four), gap, legend
+            mh = mw * map_ratio(lim)
+            title_h = 0.06 + 0.115 * max(len(v) for v in titles.values())
+            rows = [CAM_LABEL_H, CAM_H, title_h, mh, 0.07, nleg * LEGEND_ROW_H]
             fig = plt.figure(figsize=(PRINT_W, sum(rows) / 0.985))
-            gs = fig.add_gridspec(len(rows), 3, height_ratios=rows, hspace=0, wspace=0.04)
+            gs = fig.add_gridspec(len(rows), 4, height_ratios=rows, hspace=0, wspace=0.04)
             three_cameras(camera_row(fig, gs[1, :]), frame, {"human": hum, "mixture + EC n64": tr["mixture + EC n64"]})
-            order = ["argmax", "heads", "shortlist k256", "mixture λ10", "mixture + EC n64", "shortlist + EC n64"]
-            for j, k in enumerate(order):
-                ax = fig.add_subplot(gs[3 + 2 * (j // 3), j % 3])
-                draw_bev(ax, scene, {"human": hum, k: tr[k]}, None, lim=lim)
-                if k in snaps:  # NAVSIM's collision: ego, agent hit, time
-                    draw_collision(ax, snaps[k], STYLE[k][0], avoid=frame.annotations.boxes)
-                ax.set_title(f"{SHORT[k]}\nEPDMS {fmt_scores(scores[k].loc[tok])}",
+            for j, k in enumerate(BASES):
+                ax = fig.add_subplot(gs[3, j])
+                e = WITH_EC[k]
+                extra = {SHORT[e]: (tr[e], STYLE[e][0], "-.")} if changed[k] else None
+                draw_bev(ax, scene, {"human": hum, k: tr[k]}, None, extra=extra, lim=lim)
+                for kk in (k, e):
+                    if kk in snaps:  # NAVSIM's collision: ego, agent hit, time (if both plans collide, the labels
+                        # would overlap: only the base rule's time is printed, both go to the log for the caption)
+                        dup = kk == e and k in snaps
+                        draw_collision(ax, snaps[kk], STYLE[kk][0], avoid=frame.annotations.boxes, label=not dup)
+                        print(f"{tok} {kk}: collision at {snaps[kk]['t']:.1f} s", flush=True)
+                ax.set_title("\n".join(titles[k]), fontsize=7,
                              color="#b00000" if scores[k].loc[tok, "score"] < 0.5 else "black")
-            legend_rows(fig.add_subplot(gs[7, :]), hs, labels, nleg)
+            legend_rows(fig.add_subplot(gs[5, :]), hs, labels, nleg)
             fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.005)
             f = out_root / cat / f"{i:02d}_{tok}.png"
             fig.savefig(f, dpi=args.dpi)
@@ -635,8 +703,7 @@ def to_frame(traj_prev, pose_prev, pose_cur):
     return np.concatenate([xy, (traj_prev[:, 2:3] + pose_prev[2] - pose_cur[2])], 1)  # heading too
 
 
-CONSEC_ROWS = [["heads", "argmax", "shortlist k256", "mixture λ10"],
-               ["argmax + EC n64", "shortlist + EC n64", "mixture + EC n64"]]
+CONSEC_ROWS = [BASES, [WITH_EC[k] for k in BASES]]  # top: the base rules; below each its consistency version
 CONSEC_CATS = {  # folder -> (rule that flips, its EC-rule version, description)
     "heads_flips": ("heads", "mixture + EC n64",
                     "heads-only choice fails EC, mixture + consistency passes, both without collision / off-road"),
@@ -651,7 +718,8 @@ def run_consecutive(args):
              "shortlist k256": f"{args.model}_shortlist_k256", "mixture λ10": f"{args.model}_mixture_lam10",
              "argmax + EC n64": f"{args.model}_own_ecseq_argmax_n64_argmax",
              "shortlist + EC n64": f"{args.model}_own_ecseq_short256_n64_argmax",
-             "mixture + EC n64": f"{args.model}_own_ecseq_mix10_n64_argmax"}
+             "mixture + EC n64": f"{args.model}_own_ecseq_mix10_n64_argmax",
+             "heads + EC n64": f"{args.model}_own_ecseq_heads_n64_argmax"}
     scores = {k: per_scene(v) for k, v in names.items()}
     human = per_scene(args.human_eval, suffix="")
     idx = scores["heads"].index.intersection(human.index)
@@ -712,36 +780,34 @@ def run_consecutive(args):
             prev_in = {k: to_frame(trp[k], pp, pc) for k in names}
             hum = scene.get_future_trajectory().poses
             lim = bev_extent({"human": hum, **{k: tr[k] for k in names}}, {k: (v, "k", ":") for k, v in prev_in.items()})
-            # 2 rows of 4 (inches): titles (3 lines), maps, titles, maps, gap, legend (2 rows); top row the rules
-            # without and the heads, bottom row their consistency versions and the human
+            # the human is drawn in every panel; its EC, end-point move and EPDMS go into the legend
+            hum_prev = to_frame(loader2.get_scene_from_token(prev).get_future_trajectory().poses, pp, pc)
+            h_ec = "pass" if human.loc[tok, "two_frame_extended_comfort"] == 1 else "fail"
+            h_jm = float(np.linalg.norm(hum_prev[-1, :2] - hum[-1, :2]))
+            # 2 rows of 4 (inches): titles (3 lines), maps, titles, maps, gap, legend; columns as the tables (policy,
+            # score heads, shortlist, mixture), top row the base rules, bottom row each one's consistency version
             lines = [plt.Line2D([], [], color="0.2", linewidth=1.4), plt.Line2D([], [], color="0.2", linestyle=":", linewidth=1.4),
                      plt.Line2D([], [], color="black", linestyle="--", linewidth=1.4)]
             hs = lines + map_legend_handles(future=False)
-            labels = ["plan at t", "plan at t − 0.5 s", "human (logged)"] + [h.get_label() for h in hs[3:]]
+            labels = ["plan at t", "plan at t − 0.5 s",
+                      f"human: EC {h_ec}, moved {h_jm:.1f} m, EPDMS {human.loc[tok, 'score']:.2f}"] + \
+                [h.get_label() for h in hs[3:]]
             nleg = legend_nrows(hs, labels)
             mw = 0.98 * PRINT_W / (4 + 3 * 0.04)
             mh = mw * map_ratio(lim)
             rows = [0.53, mh, 0.53, mh, 0.07, nleg * LEGEND_ROW_H]
             fig = plt.figure(figsize=(PRINT_W, sum(rows) / 0.99))
             gs = fig.add_gridspec(len(rows), 4, height_ratios=rows, hspace=0, wspace=0.04)
-            grid = [["argmax", "shortlist k256", "mixture λ10", "heads"],
-                    ["argmax + EC n64", "shortlist + EC n64", "mixture + EC n64", "human"]]
-            for r, keys in enumerate(grid):
+            for r, keys in enumerate(CONSEC_ROWS):
                 for j, k in enumerate(keys):
                     ax = fig.add_subplot(gs[1 + 2 * r, j])
-                    if k == "human":
-                        hum_prev = to_frame(loader2.get_scene_from_token(prev).get_future_trajectory().poses, pp, pc)
-                        draw_bev(ax, scene, {"human": hum}, extra={"t − 0.5 s": (hum_prev, "0.35", ":")}, lim=lim)
-                        row, name = human.loc[tok], "Human (logged)"
-                        jm = float(np.linalg.norm(hum_prev[-1, :2] - hum[-1, :2]))
-                    else:
-                        draw_bev(ax, scene, {"human": hum, k: tr[k]}, extra={"t − 0.5 s": (prev_in[k], STYLE[k][0], ":")},
-                                 lim=lim)
-                        row, name = scores[k].loc[tok], SHORT[k]
-                        jm = float(np.linalg.norm(prev_in[k][-1, :2] - tr[k][-1, :2]))
+                    draw_bev(ax, scene, {"human": hum, k: tr[k]}, extra={"t − 0.5 s": (prev_in[k], STYLE[k][0], ":")},
+                             lim=lim)
+                    row, name = scores[k].loc[tok], SHORT[k]
+                    jm = float(np.linalg.norm(prev_in[k][-1, :2] - tr[k][-1, :2]))
                     passed = row["two_frame_extended_comfort"] == 1
                     ax.set_title(f"{name}\nEC {'pass' if passed else 'fail'}, moved {jm:.1f} m\nEPDMS {row['score']:.2f}",
-                                 color="black" if passed else "#b00000")
+                                 color="black" if passed else "#b00000", fontsize=7)
             legend_rows(fig.add_subplot(gs[5, :]), hs, labels, nleg)
             fig.subplots_adjust(left=0.01, right=0.99, top=0.995, bottom=0.005)
             f = out_root / cat / f"{i:02d}_{tok}.png"
