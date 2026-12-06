@@ -129,9 +129,9 @@ The scripts set `HF_HUB_OFFLINE=1` and load the model from `HF_HOME`.
 To check the environment on a GPU, run `python scripts/setup/check_vlm_env.py`.
 
 **Weights & Biases.** `navsim/planning/script/run_training.py` logs to W&B (project `vision_llm_project`) and calls
-`wandb.login` with an API key written into the file (findings F1). Before training, replace that key with your own or
-remove the login line. The learning-curve figure reads the offline `.wandb` files in each run folder. Whether
-`WANDB_MODE=offline` alone avoids the login is UNVERIFIED.
+`wandb.login()`, which reads your key from `WANDB_API_KEY` (or a previous `wandb login`). Set it before training:
+`export WANDB_API_KEY=<your key>`. The learning-curve figure reads the offline `.wandb` files in each run folder.
+Training without a W&B account (`WANDB_MODE=offline`) is UNVERIFIED.
 
 ## 4. Data
 
