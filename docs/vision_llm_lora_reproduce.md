@@ -18,7 +18,7 @@ Final model: RL-3 β = 0.005, epoch 1 (`rl3_b0.005_ep01`). Its sub-scores come f
 
 The trained weights are on Hugging Face: [BiroAd/trajectory-aware-vlm](https://huggingface.co/BiroAd/trajectory-aware-vlm).
 It holds `final_policy/stage4_rl_policy.ckpt` and `scorer/stage3_scorer.ckpt`, each with its `code/hydra/overrides.yaml`.
-To evaluate without training, download them and go straight to section 7, using `--run-dir <download>/final_policy
+To evaluate without training, download them and go straight to [section 7](#7-evaluation), using `--run-dir <download>/final_policy
 --checkpoint stage4_rl_policy.ckpt` and `--run-dir <download>/scorer --checkpoint stage3_scorer.ckpt`. On 64 navtest
 scenes, the downloaded weights reproduce the thesis predictions bit for bit.
 
@@ -77,7 +77,7 @@ The runs used 4 × A100-SXM4-40GB for training and 1 GPU for inference and cachi
 Stage 1 runs with batch 8 per GPU and peaks at 39.5 GB per GPU. The LoRA stages (2–4) do not fit batch 8 on a 40 GB GPU
 and use batch 4 with gradient accumulation 8. Every stage trains
 with an effective batch of 128 (batch per GPU × accumulation × GPUs). With fewer GPUs, raise the accumulation to keep
-128. Section 6 explains how.
+128. [Section 6](#6-training) explains how.
 
 ## 3. Environment
 
@@ -344,7 +344,7 @@ train p3_aux_policy 8 4 4 2 val/pdm_scores/argmax_score_gap 8 \
 S3=$(latest p3_aux_policy)
 ```
 
-Pick the epoch with the offline evaluation's val argmax score (`sel_score`, section 7.1): epoch 3. The training
+Pick the epoch with the offline evaluation's val argmax score (`sel_score`, [section 7.1](#71-offline-checkpoint-evaluation-navtrain-val-1-gpu-no-simulation)): epoch 3. The training
 monitor's `checkpoints/best/` holds epoch 1. A policy-only run saves only the policy head, so first write full
 checkpoints (start checkpoint + this epoch's policy head) to `$S3/checkpoints/merged/`:
 
@@ -452,7 +452,7 @@ predict $S4 checkpoints/epochs/epoch-epoch=01.ckpt rl3_b0.005_ep01      # the fi
 ```
 
 **Scoring:** `scripts/evaluation/run_vision_llm_lora_score_predictions_slurm.sh` takes its settings from environment
-variables (section 8). It runs with plain `bash`: the `#SBATCH` lines are only comments there. Results go to
+variables ([section 8](#8-selection-rules-and-scoring-flags)). It runs with plain `bash`: the `#SBATCH` lines are only comments there. Results go to
 `$E/pdm_<split>/<SCORE_NAME>/<timestamp>/<timestamp>.csv`, one row per scene plus the average. The script prints the
 EPDMS and the sub-score means at the end.
 
@@ -528,7 +528,7 @@ restart forever.
 
 ### 7.5 Intermediate stages and the human reference
 
-The stage figures (section 9) and the per-stage table compare each stage under the rule matching what it trains:
+The stage figures ([section 9](#9-figures-and-gifs)) and the per-stage table compare each stage under the rule matching what it trains:
 
 | Stage | Prediction name | Run / checkpoint | Rule |
 |---|---|---|---|
@@ -587,7 +587,7 @@ The consistency rule is not a `SELECTION` value. It is the separate step in 7.3,
 
 ## 9. Figures and GIFs
 
-The figures read the predictions and per-scene CSVs from section 7. They run on CPU.
+The figures read the predictions and per-scene CSVs from [section 7](#7-evaluation). They run on CPU.
 
 Scripts that draw camera images need the test (or navtrain) sensor images under `--sensor-path`. Pass:
 
