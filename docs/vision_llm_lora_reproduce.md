@@ -138,7 +138,6 @@ To check the environment on a GPU, run `python scripts/setup/check_vlm_env.py`.
 **Weights & Biases.** `navsim/planning/script/run_training.py` logs to W&B (project `vision_llm_project`) and calls
 `wandb.login()`, which reads your key from `WANDB_API_KEY` (or a previous `wandb login`). Set it before training:
 `export WANDB_API_KEY=<your key>`. The learning-curve figure reads the offline `.wandb` files in each run folder.
-Training without a W&B account (`WANDB_MODE=offline`) is UNVERIFIED.
 
 ## 4. Data
 
