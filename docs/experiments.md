@@ -1020,7 +1020,8 @@ Val head_all aux − heads per seed: +0.0082 / +0.0058 / +0.0078 / +0.0044 (seed
 - Config: the composed config differs from p3_aux_policy only in start checkpoint, experiment name and seed.
 - Run length: all 4 epochs ran (patience 2 never triggered), 1 h 38 min - 1 h 41 min each, ~24 min per epoch. Seed 0
   took ~51 min per epoch (p3_aux_policy 2026-11-06, p3_heads_policy 2026-11-07) with the same trainer settings
-  (`max_epochs 4`, full train / val, val every epoch). The cause of the 2× speed-up was not checked (UNKNOWN). The
+  (`max_epochs 4`, full train / val, val every epoch). The 2× speed-up came from gradients: the seed-0 run still stored
+  gradients for every weight, the replicas only for the trainable parameters (per the user, 2026-12-08). The
   logs contain no errors, only the `fla` "Python 3.10 below 3.11" warning.
 - Two folders: p3_aux_policy_s2 has two run folders (2026.11.19.17.30.31 with the checkpoints, 17.30.32 with only a
   log; the ranks started one second apart). The scripts take the folder with `checkpoints/epochs`.
