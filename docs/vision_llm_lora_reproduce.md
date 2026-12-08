@@ -7,6 +7,9 @@ Hydra configs of the runs that produced the reported numbers (`<run>/code/hydra/
 - **Plain commands**: one machine with GPUs, no scheduler.
 - **SLURM**: the batch scripts in `scripts/` that the thesis runs used.
 
+The training stages share one SLURM form, given once in [section 6](#6-training). The other steps without a SLURM line
+need no GPU and have no batch script of their own. On a cluster, run their plain command inside a CPU job.
+
 Final model: RL-3 β = 0.005, epoch 1 (`rl3_b0.005_ep01`). Its sub-scores come from its start model's heads
 (`p3_aux_policy_ep03`).
 
@@ -205,9 +208,9 @@ OMP_NUM_THREADS=1 python scripts/evaluation/score_codebook_trajectories.py --spl
 
 These scores have three uses:
 
-- the sub-score heads' training targets (5.3);
-- the offline checkpoint evaluation (7.1);
-- the RL rewards (6.4).
+- the sub-score heads' training targets ([5.3](#53-pdm-score-targets-into-the-training-cache));
+- the offline checkpoint evaluation ([7.1](#71-offline-checkpoint-evaluation-navtrain-val-1-gpu-no-simulation));
+- the RL rewards ([6.4](#64-stage-4-rl-fine-tuning-rl3_b0005)).
 
 ### 5.3 PDM score targets (into the training cache)
 
@@ -294,7 +297,7 @@ The thesis jobs used `-c 10 --mem=156G -t 16:00:00` for stage 2. The script read
 `SLURM_NTASKS_PER_NODE`. It also accepts:
 
 - `AUX_TARGETS=1`: mounts the aux squashfs image for stage 2;
-- `RL_REFERENCE=<name>`: builds the RL reference cache for stage 4 (see 6.4).
+- `RL_REFERENCE=<name>`: builds the RL reference cache for stage 4 (see [6.4](#64-stage-4-rl-fine-tuning-rl3_b0005)).
 
 ### 6.1 Stage 1: frozen backbone (`p1d_total`)
 
@@ -356,7 +359,7 @@ S3_CKPT=$S3/checkpoints/merged/epoch-epoch=03.ckpt
 
 RL-3 needs a per-scene reference from the stage-3 model:
 
-- the reward of every codebook entry (the PDM total from 5.2);
+- the reward of every codebook entry (the PDM total from [5.2](#52-codebook-scoring-pdm-sub-scores-of-all-16384-trajectories-per-navtrain-scene));
 - the start model's fused state;
 - the start model's sub-score shortlist.
 
@@ -404,7 +407,7 @@ step 2 into `/dev/shm` itself.
 ### 7.1 Offline checkpoint evaluation (navtrain val, 1 GPU, no simulation)
 
 This evaluates every saved epoch on the 18,179 val scenes. Each chosen trajectory's score is looked up in the codebook
-scores (5.2). For policy-only runs, the script loads the start checkpoint itself.
+scores ([5.2](#52-codebook-scoring-pdm-sub-scores-of-all-16384-trajectories-per-navtrain-scene)). For policy-only runs, the script loads the start checkpoint itself.
 
 ```bash
 python scripts/evaluation/eval_vision_llm_lora_checkpoints.py --run-dir $S2 --epochs 0 1 2 3 4 5 6 7 8 \
@@ -552,7 +555,28 @@ This measures how well the BEV decoder predicts the semantic map, drivable area 
 python scripts/evaluation/eval_aux_maps.py --aux-run-dir $S2 --aux-epoch 5 --aux-target-root $E/aux_targets_navtrain \
     --out-dir $E/aux_eval --name p3_aux_ep05
 # drift check: the same decoder on the RL model's features: add --backbone-checkpoint $S4_CKPT
+# SLURM (mounts the aux squashfs image, runs both): AUX_RUN=$S2 AUX_EPOCH=5 BACKBONES=rl3_b0.005_ep01:$S4_CKPT \
+#            sbatch scripts/evaluation/run_eval_aux_maps_slurm.sh
 ```
+
+### 7.7 navhard leaderboard submission
+
+The leaderboard takes a `submission.pkl` with the plan of every stage-one and stage-two scene and scores it itself.
+`create_submission_from_predictions.py` builds it from saved predictions on CPU, so it can submit the final rule: the
+folder that the consistency rule wrote for navhard ([7.3](#73-final-rule-consistency-ec-rule-on-top-of-a-base-rule)),
+with `argmax` on top.
+
+```bash
+TEAM_NAME=<team> AUTHORS=<names> EMAIL=<address> \
+python scripts/submission/create_submission_from_predictions.py \
+    --predictions $E/predictions/rl3_b0.005_ep01_own_ec_short256_n64/navhard_two_stage --selection argmax \
+    --out $E/submission_navhard_two_stage/final
+```
+
+`INSTITUTION` and `COUNTRY` are read the same way. A policy and a scorer from two models can also be submitted together
+with `--scores <scorer folder> --selection shortlist --shortlist-size 256`. On SLURM,
+`scripts/submission/run_vision_llm_lora_create_submission_slurm.sh` builds the pickle from one checkpoint and the raw
+images on one GPU instead, for a single model without the consistency rule.
 
 ## 8. Selection rules and scoring flags
 
@@ -582,7 +606,7 @@ Selection rules (p = policy, ŝ = predicted sub-scores):
 | `*_v1` (`score_heads_v1`, `shortlist_v1`, `mixture_v1`) | the same with the NAVSIM v1 PDMS formula of the predicted sub-scores |
 | `local`, `local_v1` | search among the codebook neighbours of the policy's choice (`LOCAL_N`, `LOCAL_LAMBDA`) |
 
-The consistency rule is not a `SELECTION` value. It is the separate step in 7.3, followed by `SELECTION=argmax`.
+The consistency rule is not a `SELECTION` value. It is the separate step in [7.3](#73-final-rule-consistency-ec-rule-on-top-of-a-base-rule), followed by `SELECTION=argmax`.
 
 ## 9. Figures and GIFs
 
@@ -624,14 +648,14 @@ python scripts/visualization/plot_navhard.py --sensor-path $SENSORS --out-dir $E
 python scripts/visualization/plot_ddc_example.py --token 349606982fb252ae --sensor-path $SENSORS --out $E/qualitative/ddc.png
 ```
 
-Each folder gets an `index.md` listing the scenes and their scores. The inputs, besides the predictions from 7.2:
+Each folder gets an `index.md` listing the scenes and their scores. The inputs, besides the predictions from [7.2](#72-official-navtest--navhard-scores):
 
 - `plot_qualitative.py` needs the navtest scores of:
   - the model's `argmax`, `shortlist K=256` and `mixture λ 10` rules;
   - the four consistency folders (`--bases argmax shortlist mixture heads`, n 64);
   - stage 2's `score_heads`;
   - `human_agent_non_reactive`.
-- `plot_stages.py` needs the stage rows of 7.5.
+- `plot_stages.py` needs the stage rows of [7.5](#75-intermediate-stages-and-the-human-reference).
 
 **Input formation and aux maps** (navtrain sensor images):
 
@@ -677,7 +701,7 @@ These are agent-config flags (`++agent.config.<flag>`). Their defaults are in
 | `train_policy_head_only=true` | 3 | trains only the policy head; LoRA, sub-score heads and queries frozen |
 | `score_weighted_labels=true` | 3 | soft labels weighted by each trajectory's codebook score |
 | `rl_loss_weight`, `rl_beta` | 4 | RL-3 objective and its KL weight to the reference policy ([theoretical.md](theoretical.md)) |
-| `rl_reference_cache_path`, `rl_reference_head_path` | 4 | the reference cache (6.4) |
+| `rl_reference_cache_path`, `rl_reference_head_path` | 4 | the reference cache ([6.4](#64-stage-4-rl-fine-tuning-rl3_b0005)) |
 
 Trainer and run flags:
 
