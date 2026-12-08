@@ -67,14 +67,15 @@ The runs used 4 × A100-SXM4-40GB for training and 1 GPU for inference and cachi
 
 | Step | Resources | Time |
 |---|---|---|
-| Stage 1 (batch 8 per GPU) | 4 GPUs | ~40 min per epoch, peak 39.5 GB per GPU |
-| Stage 2 | 4 GPUs | ~10 h (9 epochs, early stopping) |
-| Stage 3 | 4 GPUs | UNKNOWN (4 epochs) |
-| Stage 4 | 4 GPUs | under 4 h (the SLURM time limit used) |
+| Stage 1 | 4 GPUs | ~15 h (20 epochs) |
+| Stage 2 | 4 GPUs | ~10 h (9 epochs) |
+| Stage 3 | 4 GPUs | ~2 h (4 epochs) |
+| Stage 4 | 4 GPUs | ~2.5 h (2 epochs) |
 | Predictions, navtest + navhard | 1 GPU | 16–18 min |
 | Scoring one rule on navtest | 4 CPUs | ~19 min |
 
-LoRA stages (2–4) do not fit batch 8 on a 40 GB GPU and use batch 4 with gradient accumulation 8. Every stage trains
+Stage 1 runs with batch 8 per GPU and peaks at 39.5 GB per GPU. The LoRA stages (2–4) do not fit batch 8 on a 40 GB GPU
+and use batch 4 with gradient accumulation 8. Every stage trains
 with an effective batch of 128 (batch per GPU × accumulation × GPUs). With fewer GPUs, raise the accumulation to keep
 128. Section 6 explains how.
 
