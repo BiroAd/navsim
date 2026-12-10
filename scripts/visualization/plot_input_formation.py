@@ -244,8 +244,8 @@ def draw_sequence(canvas, x, y, size, groups, head=3, step=0.022, group_gap=0.16
                 ax.imshow(patches[slot], extent=(cursor, cursor + size, y + size, y), interpolation="lanczos",
                           aspect="auto", zorder=2)
                 ax.add_patch(Rectangle((cursor, y), size, size, fill=False, ec=color, lw=0.9, zorder=3))
-                canvas.text(cursor + size / 2, y + size + 0.035, str(slot + 1), ha="center", va="top", fontsize=5.8,
-                            color=MUTED)
+                canvas.text(cursor + size / 2, y + size + 0.035, str(slot + 1), ha="center", va="top", fontsize=6.8,
+                            color=INK)
             cursor += size + step
         cursor -= step
         yb = y - 0.06
@@ -304,11 +304,11 @@ def make_figure(token, cameras, tiles, out_dir: Path):
             c.text(x, rows_y[r] - 0.04, label(name), fontsize=7, fontweight="bold", color=COLORS[name],
                    va="baseline")
     for r, text in enumerate(("front row", "rear row")):
-        c.text(R, rows_y[r] - 0.04, text, fontsize=7, color=MUTED, ha="right", va="baseline", style="italic")
+        c.text(R, rows_y[r] - 0.04, text, fontsize=7.8, color=INK, ha="right", va="baseline", style="italic")
     rig = 1.34
     rig_y = (rows_y[0] + rows_y[1] + ih) / 2 - rig / 2
     draw_rig(c.axes(L, rig_y, rig, rig), fovs)
-    c.text(L + rig / 2, rig_y + rig + 0.07, "camera rig, top view", fontsize=6.5, color=MUTED, ha="center",
+    c.text(L + rig / 2, rig_y + rig + 0.07, "camera rig, top view", fontsize=7.5, color=INK, ha="center",
            va="top", style="italic")
 
     # arrow + operations
@@ -318,7 +318,7 @@ def make_figure(token, cameras, tiles, out_dir: Path):
     c.text(ax0 + 0.1, arrow_y + 0.15,
            f"each row: concatenate → centre-crop to 6 : 1 → resize to {6 * tile} × {tile}\n"
            f"front zoom: 384 × 384 px crop of CAM_F0 around the horizon straight ahead → {tile} × {tile}",
-           fontsize=6.8, color=MUTED, va="center", linespacing=1.3)
+           fontsize=7.5, color=INK, va="center", linespacing=1.3)
 
     # (b) model images at true relative scale
     c.panel_title(L, b_title, "b", f"Vision-encoder input: two {6 * tile} × {tile} strips and a {tile} × {tile} "
@@ -338,8 +338,8 @@ def make_figure(token, cameras, tiles, out_dir: Path):
     frame(zax, COLORS["zoom"], lw=1.4)
     c.text(zx + sh / 2, fy + sh + 0.06, f"front zoom\n{tile} × {tile}", fontsize=6.8, ha="center", va="top",
            color=COLORS["zoom"], linespacing=1.1, fontweight="bold")
-    c.text(zx - 0.04, ry + 0.02, f"grid cell = {TOKEN_PX} × {TOKEN_PX} px\n= 1 visual token\n(16 px patches,\n"
-           "2 × 2 merge)", fontsize=6.4, color=MUTED, va="top", linespacing=1.15)
+    c.text(zx - 0.04, ry + 0.02, f"grid cell =\n{TOKEN_PX} × {TOKEN_PX} px\n= 1 visual token\n(16 px patches,\n"
+           "2 × 2 merge)", fontsize=7.3, color=INK, va="top", linespacing=1.15)
 
     # (c) token sequence
     c.panel_title(L, c_title, "c", f"Visual token sequence in the prompt ({n_front + n_rear + n_zoom} image tokens)")
@@ -362,7 +362,7 @@ def make_figure(token, cameras, tiles, out_dir: Path):
     c.overlay.add_patch(FancyBboxPatch((sx, ly - 0.04), 0.08, 0.08, boxstyle="round,pad=0,rounding_size=0.015",
                                        fc=SPECIAL, ec="none"))
     c.text(sx + 0.12, ly, "<|vision_start|> / <|vision_end|>        image tokens: their 32 × 32 px region, numbered "
-           "in row-major order", fontsize=6.4, color=MUTED, va="center")
+           "in row-major order", fontsize=7.4, color=INK, va="center")
     c.overlay.set_xlim(0, W)
     c.overlay.set_ylim(height, 0)
 
