@@ -1,7 +1,7 @@
 """Figures of the aux BEV decoder (p3_aux) on navtrain val scenes, from the maps saved by
 scripts/evaluation/eval_aux_maps.py (maps_<name>.npz):
   scene figure (one PNG per scene): front camera; ground truth vs prediction of the BEV semantics, the drivable area
-               and the lane travel direction (hue = direction relative to the ego heading, off-lane cells blank).
+               and the lane travel direction (hue = direction relative to the ego heading, off-lane cells white).
   drift figure (--compare): predicted semantics and drivable area of the same decoder on other backbones
                (e.g. RL-3, and p3_heads as the no-aux floor), one row per scene.
 Map layout (VisionLLMLoRAAuxTargetBuilder): rows x = -16..64 m forward, columns y = 32..-32 m (left to right), 0.5 m.
@@ -20,7 +20,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from hydra.utils import instantiate  # noqa: E402
-from matplotlib.colors import ListedColormap  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap, ListedColormap, to_hex  # noqa: E402
 from matplotlib.patches import Patch, Rectangle  # noqa: E402
 from omegaconf import OmegaConf  # noqa: E402
 
@@ -33,6 +33,19 @@ EXTENT = [32, -32, -16, 64]  # imshow (left, right, bottom, top) with origin="lo
 NAMES = ["none", "road", "walkway", "lane centreline", "static object", "vehicle", "pedestrian"]
 COLORS = ["#ffffff", "#D3D3D3", "#d4d19e", "#4d4d4d", "#edc948", "#699CDB", "#b07aa1"]  # NAVSIM BEV colours (config.py)
 SEM_CMAP = ListedColormap(COLORS)
+DRIVABLE = to_hex(matplotlib.colormaps["Greens"](1.0))  # drivable p = 1 in show_drv; plot_aux_targets uses it too
+# Cyclic lane-direction map through Okabe-Ito hues (colour-blind safe), saturated at every angle so the ego's own
+# direction (blue) stands out on the white off-lane background: opposite purple, to the right orange, to the left green.
+HEADING_CMAP = LinearSegmentedColormap.from_list(
+    "heading", [(0.0, "#CC79A7"), (0.25, "#E69F00"), (0.5, "#0072B2"), (0.75, "#009E73"), (1.0, "#CC79A7")]
+)
+HEADING_CMAP.set_bad("white")
+FONT = {  # serif, as plot_architecture.py and plot_aux_targets.py
+    "font.family": "serif",
+    "font.serif": ["STIXGeneral", "DejaVu Serif"],
+    "mathtext.fontset": "stix",
+    "pdf.fonttype": 42,
+}
 NO_LANE = 255
 BINS = 36
 VIEW_X = (-16, 64)  # shown forward range (m); the backbone figure starts 6 m behind the ego (--view-back)
@@ -74,10 +87,19 @@ def show_head(ax, m, title, mask=None):
     a = np.where(m == NO_LANE, np.nan, (m.astype(float) + 0.5) / BINS * 360 - 180)
     if mask is not None:  # the decoder outputs a direction everywhere; it is trained (and meaningful) on lanes only
         a = np.where(mask, a, np.nan)
-    im = ax.imshow(a, origin="lower", extent=EXTENT, cmap="twilight_shifted", vmin=-180, vmax=180,
-                   interpolation="nearest")
+    im = ax.imshow(a, origin="lower", extent=EXTENT, cmap=HEADING_CMAP, vmin=-180, vmax=180, interpolation="nearest")
     bev_ax(ax, title)
     return im
+
+
+def heading_colorbar(fig, im, cax, fontsize, label="lane direction vs. ego heading"):
+    """Horizontal colour bar of show_head / HEADING_CMAP, labelled by direction instead of degrees."""
+    cb = fig.colorbar(im, cax=cax, orientation="horizontal")
+    cb.set_ticks([-180, -90, 0, 90, 180])
+    cb.set_ticklabels(["opp.", "right", "same", "left", "opp."])
+    cb.set_label(f"{label}\nwhite: no lane", fontsize=fontsize, labelpad=1, linespacing=1.1)
+    cb.outline.set_linewidth(0.4)
+    return cb
 
 
 def camera(ax, scene, name="cam_f0"):
@@ -100,6 +122,7 @@ def main():
     p.add_argument("--view-back", type=float, default=6.0,
                    help="backbone figures: metres shown behind the ego (the maps cover 16; the rest is cropped)")
     args = p.parse_args()
+    plt.rcParams.update(FONT)
     m = np.load(args.maps)
     tokens, logs = list(m["token"]), list(m["log"])
     comp = [np.load(c) for c in args.compare]
@@ -133,8 +156,7 @@ def main():
         im = show_head(fig.add_subplot(gs[1, 5]), m["head_pred"][i],
                        "lane direction: predicted\n(shown where predicted drivable p > 0.5)",
                        mask=m["drv_prob"][i].astype(np.float32) > 0.5)
-        cb = fig.colorbar(im, cax=fig.add_axes([0.70, 0.075, 0.25, 0.018]), orientation="horizontal")
-        cb.set_label("travel direction relative to ego heading (deg; 0 = same as ego)", fontsize=8)
+        heading_colorbar(fig, im, fig.add_axes([0.70, 0.075, 0.25, 0.018]), 8)
         fig.legend(handles=legend, loc="lower left", ncol=6, fontsize=8, frameon=False, bbox_to_anchor=(0.01, 0.0))
         fig.subplots_adjust(left=0.01, right=0.99, top=0.96, bottom=0.14)
         f = out / f"{i:02d}_{tok}.png"
@@ -189,9 +211,8 @@ def main():
                        handlelength=1.4, columnspacing=0.8, labelspacing=0.3)
             rax = fig.add_subplot(lsub[0, 1])
             rax.axis("off")
-            cb = fig.colorbar(im, cax=rax.inset_axes([0.02, 0.80, 0.96, 0.13]), orientation="horizontal")
-            cb.set_label("lane direction relative to ego heading (deg)", fontsize=6.5, labelpad=1)
-            cb.ax.tick_params(labelsize=6, pad=1)
+            cb = heading_colorbar(fig, im, rax.inset_axes([0.02, 0.80, 0.96, 0.13]), 6.5)
+            cb.ax.tick_params(labelsize=6, pad=1, length=2)
             fig.subplots_adjust(left=left, right=right, top=0.995, bottom=0.005)
             f = args.out_dir / f"backbones_scene{r:02d}.png"
             fig.savefig(f, dpi=args.dpi)

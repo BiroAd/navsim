@@ -29,22 +29,18 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
-from matplotlib.colors import LinearSegmentedColormap, ListedColormap  # noqa: E402
+from matplotlib.colors import ListedColormap  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 from matplotlib.patches import Polygon as PolygonPatch  # noqa: E402
 
-from plot_aux_maps import BINS, COLORS, EXTENT, NAMES, NO_LANE, bev_ax, loader_for, show_sem  # noqa: E402
+from plot_aux_maps import (  # noqa: E402
+    BINS, COLORS, DRIVABLE, EXTENT, FONT, HEADING_CMAP, NAMES, NO_LANE, bev_ax, heading_colorbar, loader_for,
+    show_sem,
+)
 
 GEOMETRY_VERSION = 2  # cached pickles from an older load() lack keys and are reloaded
-DRIVABLE = "#9fd39f"
-DRIVABLE_CMAP = ListedColormap(["#ffffff", DRIVABLE])
-# Cyclic lane-direction map through Okabe-Ito hues (colour-blind safe), saturated at every angle so the ego's own
-# direction (blue) stands out on the white off-lane background: opposite purple, to the right orange, to the left green.
-HEADING_CMAP = LinearSegmentedColormap.from_list(
-    "heading", [(0.0, "#CC79A7"), (0.25, "#E69F00"), (0.5, "#0072B2"), (0.75, "#009E73"), (1.0, "#CC79A7")]
-)
-HEADING_CMAP.set_bad("white")
+DRIVABLE_CMAP = ListedColormap(["#ffffff", DRIVABLE])  # the colour of drivable p = 1 in plot_aux_maps (Ch. 6)
 CAMERAS = [("cam_l0", "front left"), ("cam_f0", "front"), ("cam_r0", "front right")]
 BOX_COLORS = {"static object": COLORS[4], "vehicle": COLORS[5], "pedestrian": COLORS[6]}
 CELL_PX = 8  # each 0.5 m cell is drawn as CELL_PX x CELL_PX pixels, so resampling to the output dpi keeps it square
@@ -147,10 +143,7 @@ def show_heading(ax, m):
 
 def make_figure(token, data, out_dir: Path):
     plt.rcParams.update({
-        "font.family": "serif",
-        "font.serif": ["STIXGeneral", "DejaVu Serif"],
-        "mathtext.fontset": "stix",
-        "pdf.fonttype": 42,
+        **FONT,
         "image.composite_image": False,
         "savefig.dpi": 300,
         "font.size": 8,
@@ -209,13 +202,8 @@ def make_figure(token, data, out_dir: Path):
     lax.legend(handles=handles, loc="upper left", ncol=3, frameon=False, fontsize=6.8, borderaxespad=0, borderpad=0,
                handlelength=1.4, columnspacing=1.0, labelspacing=0.35)
     cax = axes(W - margin - pw - 0.05, top + 0.04, pw, 0.09)
-    cb = fig.colorbar(im, cax=cax, orientation="horizontal")
-    cb.set_ticks([-180, -90, 0, 90, 180])
-    cb.set_ticklabels(["opp.", "right", "same", "left", "opp."])
-    cb.set_label("(d) lane direction vs. ego heading\nwhite: no lane", fontsize=6.8, labelpad=1,
-                 linespacing=1.1)
+    cb = heading_colorbar(fig, im, cax, 6.8, label="(d) lane direction vs. ego heading")
     cb.ax.tick_params(labelsize=6.3, pad=1, length=2)
-    cb.outline.set_linewidth(0.4)
     out_dir.mkdir(parents=True, exist_ok=True)
     for ext in ("pdf", "png"):
         fig.savefig(out_dir / f"aux_targets_{token}.{ext}")
