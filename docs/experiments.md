@@ -1523,6 +1523,22 @@ All on RL-3 β = 0.005 epoch 1, seed 0 (`rl3_b0.005/2026.11.08.23.46.54`) and th
 
   RL-3 trades imitation for score: ADE +0.35 m, FDE +0.84 m, proxy score +0.068, entropy −1.8 nats. Seed 0 drifts
   further from the human (ADE 1.29 vs 1.19 for all three pipe runs) at the same proxy score.
+- **ADE/FDE of RL-3 without the aux losses (open, 2026-12-13)**: the thesis stage table follows the no-aux pipeline
+  (seed 0) and has no stage-4 row, because this run's val FDE was never computed. Its other numbers exist (official,
+  final_evaluation.md: argmax v1 PDMS 0.902, v2 EPDMS 0.878, navhard 0.359; the RL training log gives proxy 0.840, but
+  that log measures the start at 0.779 vs 0.777 here, so the offline value replaces it). Same job as above, one run:
+
+  ```bash
+  TRAIN_LOG_STRIDE=0 sbatch --mem=40G --time=00:45:00 scripts/evaluation/run_vision_llm_lora_checkpoint_eval_slurm.sh \
+      rl3_heads_b0.005/2026.11.09.00.15.00:1
+  ```
+
+  Output `checkpoint_eval/summary_rl3_heads_b0.005.csv` (val row, `ep01`). The start model needs no new job:
+  p3_heads_policy ep 2 is already in `summary_p3_heads_policy.csv`, measured the same way.
+
+  | Run | ADE | FDE | sel_score | entropy | start model ADE / FDE / sel_score / entropy |
+  |---|---|---|---|---|---|
+  | rl3_heads_b0.005 ep 1 (no aux, seed 0) | pending | pending | pending | pending | 0.848 / 1.960 / 0.777 / 4.83 |
 - **Sub-score loss (headroom)**: `score_headroom.py`, navtest mixture + consistency (seed 0, human CSV filter on) and
   navhard shortlist + consistency (four runs, CPU job 15520689); both checks exact. Tables and findings:
   [final_evaluation.md](final_evaluation.md) "Headroom of the final model (2026-11-29)".

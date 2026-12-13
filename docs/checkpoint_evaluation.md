@@ -544,6 +544,7 @@ RL run's start checkpoint (rows from `summary_p3_aux_policy*.csv`).
 | pipe s2 | 1.187 | 2.743 | 0.858 | 3.06 | p3_aux_policy_s2 ep 2 | 0.852 / 1.950 / 0.788 / 4.88 |
 | pipe s3 | 1.186 | 2.759 | 0.857 | 3.10 | p3_aux_policy_s3 ep 2 | 0.857 / 1.959 / 0.790 / 4.90 |
 | mean | 1.212 ± 0.051 | 2.811 ± 0.119 | 0.857 | 3.10 | | 0.860 / 1.968 / 0.789 / 4.89 |
+| no aux, seed 0 (`rl3_heads_b0.005`, pending) | | | | | p3_heads_policy ep 2 | 0.848 / 1.960 / 0.777 / 4.83 |
 
 49. **RL-3 trades imitation for score**: ADE +0.35 m, FDE +0.84 m, proxy score of the chosen entry +0.068, entropy
     −1.8 nats. Seed 0 drifts further from the human (ADE 1.29 vs 1.19 in all three pipe runs) at the same proxy score.
