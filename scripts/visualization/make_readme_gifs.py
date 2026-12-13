@@ -7,13 +7,18 @@ the human get in 4 s.
 Model: RL-3 rl3_b0.005_ep01 with its start model's sub-score heads (p3_aux_policy_ep03); scores: the official per-scene
 navtest EPDMS of the chosen plans.
 
-Drives are chosen by fixed rules on --window consecutive navtest scenes (no hand picking; every chosen plan scores
->= --min-score, at most one drive per log, random among the qualifying windows, --seed):
-  left_turn     heading change over the window >= +60 deg
-  right_turn    heading change <= -45 deg (at -60 deg no window has every plan >= 0.8: 16 windows, all with a
-                lower-scored frame)
-  stop_and_go   speed below 0.3 m/s and above 5 m/s within the window
-  busy_traffic  the most vehicles + pedestrians + bicycles within 30 m (mean over the window; top 10 %), moving > 2 m/s
+The drives illustrate typical situations and are chosen by fixed rules, without hand picking, on --window consecutive
+navtest scenes. Only windows in which every plan scores at least --min-score qualify, so the GIFs show success cases,
+not a random sample; failure cases are discussed in Chapter 6 of the thesis. At most one drive is taken per log, at
+random among the qualifying windows (--seed).
+
+- left_turn: heading change over the window of at least +60 deg.
+- right_turn: heading change of at most -45 deg (at -60 deg, 16 windows turn far enough, but each has a plan below
+  the minimum score).
+- stop_and_go: speed below 0.3 m/s and above 5 m/s within the window.
+- busy_traffic: among the qualifying windows, the top 10 % by the mean number of vehicles, pedestrians and bicycles
+  within 30 m, with a mean speed above 2 m/s.
+
 Needs the test sensor image mounted (squashfuse) and the environment of bashrc. CPU only.
   python scripts/visualization/make_readme_gifs.py --sensor-path <mount> --out-dir assets/readme
 """
