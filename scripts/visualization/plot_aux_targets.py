@@ -163,7 +163,7 @@ def make_figure(token, data, out_dir: Path):
     cam_h, cam_w = data["cameras"]["cam_f0"].shape[:2]
     cw = (W - 2 * margin - 2 * 0.05) / 3
     ch = cw * (0.97 - 0.30) * cam_h / cam_w  # rows kept as plot_aux_maps.camera
-    rows = [margin, 0.15, ch, 0.07, 0.19, ph, 0.1, 0.42, margin]  # top to bottom
+    rows = [margin, 0.15, ch, 0.07, 0.19, ph, 0.1, 0.5, margin]  # top to bottom
     H = sum(rows)
     fig = plt.figure(figsize=(W, H))
 
@@ -199,12 +199,12 @@ def make_figure(token, data, out_dir: Path):
     handles = [
         Patch(facecolor=COLORS[1], edgecolor="0.5", lw=0.4, label="road (lanes, intersections)"),
         Patch(facecolor=COLORS[2], edgecolor="0.5", lw=0.4, label="walkway"),
-        Line2D([], [], color=COLORS[3], lw=1.0, label="lane centreline"),
+        Line2D([], [], color=COLORS[3], lw=1.0, label="lane centreline (dashed in a)"),
         Patch(facecolor=DRIVABLE, edgecolor="0.5", lw=0.4, label="drivable surface"),
         Patch(facecolor=COLORS[5], edgecolor="0.5", lw=0.4, label="vehicle"),
         Patch(facecolor=COLORS[6], edgecolor="0.5", lw=0.4, label="pedestrian"),
         Patch(facecolor=COLORS[4], edgecolor="0.5", lw=0.4, label="static object"),
-        Patch(facecolor="#d62728", edgecolor="black", lw=0.4, label="ego vehicle"),
+        Patch(facecolor="#d62728", edgecolor="black", lw=0.4, label="ego vehicle (drives upwards)"),
     ]
     lax.legend(handles=handles, loc="upper left", ncol=3, frameon=False, fontsize=6.8, borderaxespad=0, borderpad=0,
                handlelength=1.4, columnspacing=1.0, labelspacing=0.35)
@@ -212,7 +212,8 @@ def make_figure(token, data, out_dir: Path):
     cb = fig.colorbar(im, cax=cax, orientation="horizontal")
     cb.set_ticks([-180, -90, 0, 90, 180])
     cb.set_ticklabels(["opp.", "right", "same", "left", "opp."])
-    cb.set_label("(d) lane direction vs. ego heading", fontsize=6.8, labelpad=1)
+    cb.set_label("(d) lane direction vs. ego heading\nwhite: no lane", fontsize=6.8, labelpad=1,
+                 linespacing=1.1)
     cb.ax.tick_params(labelsize=6.3, pad=1, length=2)
     cb.outline.set_linewidth(0.4)
     out_dir.mkdir(parents=True, exist_ok=True)
