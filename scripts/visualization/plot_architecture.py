@@ -1,11 +1,12 @@
 """
 Thesis figure: architecture of the vision_llm_lora agent (block diagram, no data needed).
 
-Boxes are functional blocks, plain italic labels are data (tensors passed between blocks), red boxes are the model's
+Boxes are functional blocks, plain italic labels are data (tensors passed between blocks), bold labels are the model's
 inputs and output. Blue: modules taken over from Qwen3.5-4B (frozen, adapted with LoRA where marked); green: modules
 added in this work; purple dashed: the auxiliary decoder, used only in training. The LLM is drawn large because it holds
 most of the parameters and compute. Both candidate heads take the scene representation h (Query Fusion) and the
-candidate embeddings e_k (Trajectory Embedding MLP).
+candidate embeddings e_k (Trajectory Embedding MLP). A rule-based selection combines the policy probabilities pi(k|s)
+and the predicted scores S_k into the chosen candidate k* (the rule itself is described in the text).
 
   python scripts/visualization/plot_architecture.py --out-dir $NAVSIM_EXP_ROOT/thesis_figures/architecture
 Writes <out-dir>/model_architecture.{pdf,png} (thesis: figures/model_architecture.pdf).
@@ -19,7 +20,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle  # noqa: E402
 
-W, H = 6.3, 5.6  # inches; data coordinates are inches too
+W, H = 6.3, 5.95  # inches; data coordinates are inches too
 STYLES = {  # fill, edge (draw.io palette of the earlier version of the figure)
     "module": ("#d5e8d4", "#82b366"),  # added in this work
     "llm": ("#dae8fc", "#6c8ebf"),  # taken over from Qwen3.5-4B
@@ -44,6 +45,11 @@ def box(ax, x, y, w, h, text, style="module", fs=FS, dashed=False, weight="norma
 
 def data(ax, x, y, text, color=DATA, ha="center", fs=FS_DATA):
     ax.text(x, y, text, ha=ha, va="center", fontsize=fs, color=color, style="italic", zorder=3, linespacing=1.15)
+
+
+def label(ax, x, y, text, fs=FS_DATA):
+    """Model input or output: bold label without a box."""
+    ax.text(x, y, text, ha="center", va="center", fontsize=fs, color=DATA, weight="bold", zorder=3, linespacing=1.15)
 
 
 def arrow(ax, p0, p1, color="#444444", head=True):
@@ -78,18 +84,19 @@ def main():
     # ── inputs and encoders (columns c1..c4) ──
     c1, c2, c3, c4 = 0.95, 2.45, 3.95, 5.35
     y_in, y_enc, y_tok, y_bus = 0.2, 0.7, 1.2, 1.54
-    box(ax, c1, y_in, 1.3, bh, "Camera Images", "io")
-    box(ax, c2, y_in, 1.3, bh, "Text Prompt", "io")
-    box(ax, c3, y_in, 1.3, bh, "Ego State", "io")
+    label(ax, c1, y_in, "Camera images")
+    label(ax, c2, y_in, "Text prompt with\nnavigation command")
+    label(ax, c3, y_in, "Ego state")
+    y_in_top = y_in + 0.19  # above the two-line label
     box(ax, c1, y_enc, 1.55, bh, "Vision Encoder (+ LoRA)", "llm")
-    box(ax, c1, y_tok, 1.3, bh, "Vision Merger", "llm")
+    box(ax, c1, y_tok, 1.55, bh, "Vision Merger (+ LoRA)", "llm")
     box(ax, c2, y_tok, 1.3, bh, "Tokenizer", "llm")
     box(ax, c3, y_tok, 1.3, bh, "Ego-State Encoder")
     data(ax, c4, y_tok, "planner queries\n(learned)")
-    arrow(ax, (c1, y_in + bh / 2), (c1, y_enc - bh / 2))
+    arrow(ax, (c1, y_in_top), (c1, y_enc - bh / 2))
     arrow(ax, (c1, y_enc + bh / 2), (c1, y_tok - bh / 2))
-    arrow(ax, (c2, y_in + bh / 2), (c2, y_tok - bh / 2))
-    arrow(ax, (c3, y_in + bh / 2), (c3, y_tok - bh / 2))
+    arrow(ax, (c2, y_in_top), (c2, y_tok - bh / 2))
+    arrow(ax, (c3, y_in_top), (c3, y_tok - bh / 2))
 
     # ── prompt assembly: the four streams join into one embedding sequence ──
     for c, top in [(c1, y_tok + bh / 2), (c2, y_tok + bh / 2), (c3, y_tok + bh / 2), (c4, y_tok + 0.19)]:
@@ -109,7 +116,7 @@ def main():
 
     # ── planner branch (columns a, b) ──
     a, b, c = 1.25, 3.05, 5.05
-    y_mlp, y_heads, y_sel, y_out = 3.3, 4.22, 4.92, 5.38
+    y_mlp, y_heads, y_sel, y_out = 3.3, 4.22, 5.15, 5.72
     arrow(ax, (a, llm_top), (a, y_mlp - bh / 2))
     data(ax, a + 0.07, (llm_top + y_mlp - bh / 2) / 2, "planner query\nstates", ha="left")
     box(ax, a, y_mlp, 1.4, bh, "Query Fusion")
@@ -136,10 +143,14 @@ def main():
     ax.text(a + 0.07, (y_mlp + bh / 2 + y_join) / 2, r"$\mathbf{h}$", ha="left", va="center", fontsize=10, color=DATA)
     ax.text(b + 0.07, (y_mlp + bh / 2 + y_join) / 2, r"$\mathbf{e}_k$", ha="left", va="center", fontsize=10,
             color=DATA)
+    # the selection is a fixed rule on the heads' outputs (no learned parameters)
     arrow(ax, (mid, g_top), (mid, y_sel - bh / 2))
-    box(ax, mid, y_sel, 1.6, bh, "Trajectory Selection")
-    arrow(ax, (mid, y_sel + bh / 2), (mid, y_out - bh / 2))
-    box(ax, mid, y_out, 1.6, bh, "Trajectory Output", "io")
+    data(ax, mid - 0.07, (g_top + y_sel - bh / 2) / 2, r"$\pi(k \mid s)$ and $\hat{S}_k$" + "\nfor 16,384 candidates",
+         ha="right")
+    box(ax, mid, y_sel, 2.05, bh, "Rule-Based Trajectory Selection")
+    arrow(ax, (mid, y_sel + bh / 2), (mid, y_out - 0.19))
+    data(ax, mid - 0.07, (y_sel + bh / 2 + y_out - 0.19) / 2, r"selected candidate $k^*$", ha="right")
+    label(ax, mid, y_out, "Planned trajectory\n(8 poses from the vocabulary)")
 
     # ── auxiliary branch (training only) ──
     arrow(ax, (c, llm_top), (c, y_mlp - bh / 2), color=AUX_INK)
@@ -150,13 +161,13 @@ def main():
     data(ax, c, y_aux, "BEV semantics\ndrivable area\nlane heading")
 
     # ── legend (top right) ──
-    lx, ly = 3.35, 5.42
+    lx, ly = 3.55, 5.68
     for k, (style, dashed, text) in enumerate([
-        ("llm", False, "taken over from Qwen3.5-4B, frozen,\nadapted with LoRA"),
+        ("llm", False, "taken over from Qwen3.5-4B, frozen"),
         ("module", False, "added in this work"),
         ("aux", True, "added, used only in training"),
     ]):
-        y = ly - k * 0.3 - (0.06 if k else 0)
+        y = ly - k * 0.28
         fill, edge = STYLES[style]
         ax.add_patch(Rectangle((lx, y - 0.07), 0.3, 0.14, facecolor=fill, edgecolor=edge, lw=0.9,
                                ls=(0, (3, 1.5)) if dashed else "-", zorder=2))
