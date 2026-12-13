@@ -1400,6 +1400,11 @@ that the policy head shares. Phase 3 is therefore matched in everything but the 
 
   The score-trained models from the same start are +0.019 to +0.073 better on navtest v2 (paired SE 0.003) and
   +0.045 to +0.153 on navhard. Details: final_evaluation.md, "Imitation only vs training on scores" (finding 75).
+- Same rule (policy argmax) for the score-trained stage 2, p3_heads ep 5 (val argmax 0.743; thesis table 6.8 had no
+  official numbers for it), submitted 2026-12-10 from the existing `predictions/p3_heads_ep05`:
+  - navtest argmax (v1 + v2) 15794478;
+  - navhard argmax 15794479;
+  - v1 comfort 15794480 (after 15794478).
 
 ### Official evaluation of stage 1: p1d_total ep 10 (submitted 2026-11-21 00:24)
 
