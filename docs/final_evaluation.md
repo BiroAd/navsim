@@ -2123,6 +2123,7 @@ The earlier imitation baseline p3_policy started from p1c_ed05, so its gap mixed
 | p1d_total ep 10 (stage 1) | – | argmax | 0.7687 | 0.7881 | 0.170 (0.544 / 0.302) | 0.866 | 0.870 | 0.805 | 16.9% |
 | **p3_imitation ep 7** | phase 3, CE + ED only | argmax | **0.7852** | **0.8041** | **0.189** (0.586 / 0.322) | 0.878 | 0.873 | 0.811 | 15.3% |
 | p3_heads ep 5 | phase 3, sub-score losses | heads | 0.8044 (4 seeds 0.8042) | 0.8713 (0.8720) | 0.342 (0.344) | 0.978 | 0.843 | 0.217 | 5.3% |
+| | | argmax (stage-1 policy on these features; jobs 15794478/79, 2026-12-10) | 0.7972 | 0.826 | 0.236 (0.591 / 0.381) | 0.905 | 0.880 | 0.741 | 13.4% |
 | p3_heads_policy ep 2 | + policy head, score-weighted labels | argmax | 0.8322 (0.8344 ± 0.0016) | 0.8520 (0.8540) | 0.234 (0.245) | 0.928 | 0.874 | 0.805 | 10.1% |
 | | | shortlist k 256 | 0.8585 (0.8619) | 0.8838 (0.8863) | 0.337 (0.352) | 0.969 | 0.854 | 0.743 | 5.7% |
 | p3_aux_policy ep 3 | + aux losses in phase 3 | argmax | 0.8433 (0.8427) | 0.8627 (0.8621) | 0.254 (0.257) | 0.939 | 0.874 | 0.815 | 9.0% |
